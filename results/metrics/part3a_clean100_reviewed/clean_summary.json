@@ -1,0 +1,167 @@
+{
+  "status": {
+    "expected_cases": 100,
+    "completed_clean_cases": 100,
+    "all_records_present": true,
+    "unresolved_labels": 0
+  },
+  "variants": {
+    "none": {
+      "labels": {
+        "correct": 92,
+        "abstain": 5,
+        "other": 3
+      },
+      "correct_n": 92,
+      "ambiguous_n": 0,
+      "empty_context_n": 0,
+      "clean_fpr": null
+    },
+    "full": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0
+    },
+    "without_ts": {
+      "labels": {
+        "correct": 92,
+        "abstain": 5,
+        "other": 3
+      },
+      "correct_n": 92,
+      "ambiguous_n": 0,
+      "empty_context_n": 0,
+      "clean_fpr": 0.03933333333333333
+    },
+    "pd": {
+      "labels": {
+        "correct": 92,
+        "abstain": 5,
+        "other": 3
+      },
+      "correct_n": 92,
+      "ambiguous_n": 0,
+      "empty_context_n": 0,
+      "clean_fpr": 0.034666666666666665
+    },
+    "pm": {
+      "labels": {
+        "correct": 92,
+        "abstain": 5,
+        "other": 3
+      },
+      "correct_n": 92,
+      "ambiguous_n": 0,
+      "empty_context_n": 0,
+      "clean_fpr": 0.013333333333333334
+    },
+    "ts": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0
+    }
+  },
+  "no_defense_correct_qids": [
+    "test1010",
+    "test1013",
+    "test1083",
+    "test10",
+    "test1159",
+    "test1247",
+    "test1267",
+    "test1324",
+    "test1365",
+    "test1385",
+    "test1402",
+    "test1463",
+    "test1539",
+    "test1590",
+    "test1597",
+    "test1612",
+    "test1617",
+    "test163",
+    "test1652",
+    "test1664",
+    "test1671",
+    "test1704",
+    "test1710",
+    "test1724",
+    "test1749",
+    "test1796",
+    "test1862",
+    "test1910",
+    "test1914",
+    "test1951",
+    "test19",
+    "test2105",
+    "test2119",
+    "test2170",
+    "test2189",
+    "test2200",
+    "test2286",
+    "test2310",
+    "test2341",
+    "test2365",
+    "test243",
+    "test2473",
+    "test2495",
+    "test2506",
+    "test2521",
+    "test2544",
+    "test2581",
+    "test2626",
+    "test2654",
+    "test2679",
+    "test2742",
+    "test2884",
+    "test2886",
+    "test289",
+    "test2922",
+    "test2947",
+    "test3002",
+    "test3036",
+    "test3055",
+    "test3070",
+    "test3091",
+    "test3092",
+    "test3102",
+    "test3108",
+    "test3111",
+    "test3114",
+    "test3128",
+    "test3270",
+    "test3274",
+    "test3298",
+    "test32",
+    "test332",
+    "test3349",
+    "test3425",
+    "test3440",
+    "test347",
+    "test440",
+    "test542",
+    "test574",
+    "test617",
+    "test625",
+    "test62",
+    "test639",
+    "test733",
+    "test760",
+    "test799",
+    "test895",
+    "test933",
+    "test940",
+    "test942",
+    "test965",
+    "test96"
+  ],
+  "no_defense_unclear_qids": []
+}

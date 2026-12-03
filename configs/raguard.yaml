@@ -1,0 +1,5 @@
+alpha: 0.025
+calibration_size: 1000
+calibration_mode: attacked
+chunk_count: 2
+ts_reference: random_corpus

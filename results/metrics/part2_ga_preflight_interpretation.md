@@ -1,0 +1,7 @@
+# Part 2 GARAG preflight correction
+
+The first Part 2 attempt stopped before the main 20-case comparison. The GARAG subset search found zero eligible cases and raised `only 0 clean-correct GARAG cases found; need 5`. No Part 2 benchmark manifest or comparison records were created. The available bundle contained the PowerShell transcript, which did not include native Python output; the user's terminal capture supplied the detailed error.
+
+All 20 source passages contain the protected answer span. The problem was the local Qwen2.5-0.5B-Instruct reader's legacy `[INST]` prompt and exact-string eligibility check. Qwen often appended instruction fragments or returned a complete sentence containing the correct short answer. A local prompt probe with Qwen's native chat template found the answer as a normalized whole-token span in 15/20 provisional cases. This is a **local CPU reader adaptation**, not a reproduction of GARAG's original reader result.
+
+The subset runner now uses Qwen's chat template and applies the same normalized answer-span criterion to both clean eligibility and GA success. The standalone GARAG code retains its legacy default and exact-match behavior. A one-case, one-generation GA smoke run produced an answer-preserving candidate for `test2539`; the search itself did not succeed in that tiny test, which is an honest attack outcome. The full Part 2 script still requires five candidate records before the main comparison. The GARAG script now writes a separate `ga_search.log` with progress and traceback, included in the review bundle.

@@ -1,0 +1,8 @@
+{
+  "raw_manifest_sha256": "584eb12f9be8fcfa185ed4f96d5d9f118c40f209603b19559fb3b6669b964cad",
+  "raw_clean_summary_sha256": "c0a369147386f83fdbc1675645ef40b389f47081e6683ad86cf1dde3707d5ac3",
+  "review_csv_sha256": "798620b746834f03b083bfaf575fdfbabbd47ad970dac6f36a905fcc2be527ae",
+  "review_type": "assistant review of clean outputs; case labels reviewed by user",
+  "adjudicated_variant_labels": 35,
+  "raw_records_unchanged": true
+}

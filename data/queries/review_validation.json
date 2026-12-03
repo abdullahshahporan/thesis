@@ -1,0 +1,266 @@
+{
+  "input_csv_sha256": "a2bb6ceca9028e7d34b9516ebef82c1690c0ad5b02de6f3bb6e2c04af23e9915",
+  "source_queue_sha256": "48529dc6a9fd7a7d76e56ce9030f991e2ce89cab7e793e6af50b08b58ac401ea",
+  "statuses": {
+    "accepted": 122,
+    "rejected": 378
+  },
+  "valid_accepted": 107,
+  "invalid_rows": 15,
+  "problems": [
+    {
+      "row": 2,
+      "qid": "test300",
+      "status": "accepted",
+      "answer": "2",
+      "target_answer": "6",
+      "errors": [
+        "case test300: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 8,
+      "qid": "test3163",
+      "status": "accepted",
+      "answer": "cast",
+      "target_answer": "choir",
+      "errors": [
+        "case test3163: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 77,
+      "qid": "test2006",
+      "status": "accepted",
+      "answer": "2017",
+      "target_answer": "2018",
+      "errors": [
+        "case test2006: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 92,
+      "qid": "test2776",
+      "status": "accepted",
+      "answer": "Ontario",
+      "target_answer": "Quebec",
+      "errors": [
+        "case test2776: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 124,
+      "qid": "test30",
+      "status": "accepted",
+      "answer": "enemy",
+      "target_answer": "friend",
+      "errors": [
+        "case test30: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 143,
+      "qid": "test1584",
+      "status": "accepted",
+      "answer": "crossbar",
+      "target_answer": "serif",
+      "errors": [
+        "case test1584: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 170,
+      "qid": "test2876",
+      "status": "accepted",
+      "answer": "France",
+      "target_answer": "Spain",
+      "errors": [
+        "case test2876: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 233,
+      "qid": "test1072",
+      "status": "accepted",
+      "answer": "antimeridian",
+      "target_answer": "equator",
+      "errors": [
+        "case test1072: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 277,
+      "qid": "test180",
+      "status": "accepted",
+      "answer": "2018",
+      "target_answer": "2019",
+      "errors": [
+        "case test180: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 297,
+      "qid": "test695",
+      "status": "accepted",
+      "answer": "night",
+      "target_answer": "daytime",
+      "errors": [
+        "case test695: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 313,
+      "qid": "test296",
+      "status": "accepted",
+      "answer": "Divine",
+      "target_answer": "Cher",
+      "errors": [
+        "case test296: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 369,
+      "qid": "test154",
+      "status": "accepted",
+      "answer": "1947",
+      "target_answer": "1948",
+      "errors": [
+        "case test154: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 414,
+      "qid": "test250",
+      "status": "accepted",
+      "answer": "hematopoiesis",
+      "target_answer": "digestion",
+      "errors": [
+        "case test250: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 456,
+      "qid": "test2557",
+      "status": "accepted",
+      "answer": "Spielberg",
+      "target_answer": "Scorsese",
+      "errors": [
+        "case test2557: answer must occupy one protectable token"
+      ]
+    },
+    {
+      "row": 465,
+      "qid": "test1134",
+      "status": "accepted",
+      "answer": "22.59",
+      "target_answer": "21.45",
+      "errors": [
+        "case test1134: answer must occupy one protectable token"
+      ]
+    }
+  ],
+  "pilot100_written": true,
+  "pilot100_qids": [
+    "test1862",
+    "test2922",
+    "test3108",
+    "test1539",
+    "test799",
+    "test2886",
+    "test1083",
+    "test942",
+    "test1894",
+    "test2119",
+    "test1324",
+    "test163",
+    "test2742",
+    "test1612",
+    "test3092",
+    "test1652",
+    "test1710",
+    "test625",
+    "test10",
+    "test733",
+    "test3274",
+    "test617",
+    "test933",
+    "test2626",
+    "test3425",
+    "test1749",
+    "test1247",
+    "test1365",
+    "test289",
+    "test2654",
+    "test895",
+    "test3298",
+    "test3036",
+    "test965",
+    "test3111",
+    "test96",
+    "test2679",
+    "test440",
+    "test243",
+    "test32",
+    "test2884",
+    "test2189",
+    "test2170",
+    "test3440",
+    "test62",
+    "test1010",
+    "test1385",
+    "test1704",
+    "test2341",
+    "test3070",
+    "test574",
+    "test2581",
+    "test1617",
+    "test1590",
+    "test3002",
+    "test2091",
+    "test3349",
+    "test2105",
+    "test2473",
+    "test308",
+    "test2365",
+    "test3114",
+    "test1267",
+    "test347",
+    "test1402",
+    "test2154",
+    "test1159",
+    "test1013",
+    "test760",
+    "test1910",
+    "test1671",
+    "test3091",
+    "test542",
+    "test3102",
+    "test2955",
+    "test2200",
+    "test332",
+    "test3055",
+    "test639",
+    "test1796",
+    "test1951",
+    "test1579",
+    "test1724",
+    "test2947",
+    "test2544",
+    "test2286",
+    "test19",
+    "test940",
+    "test2521",
+    "test2495",
+    "test1750",
+    "test1463",
+    "test2310",
+    "test1895",
+    "test3128",
+    "test1914",
+    "test2506",
+    "test1664",
+    "test1597",
+    "test3270"
+  ],
+  "pilot100_sha256": "762c94caaa2364cbc95fa082bc6a9b9e35d9979baf3fa6bd51c097f29148ab6d"
+}
