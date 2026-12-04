@@ -32,6 +32,7 @@ from src.generation.llm import Ollama, VICTIM_SYSTEM, rag_answer
 from src.pipelines import vanilla_rag, secure_rag
 from src.evaluation.answer_metrics import is_success
 from src.defense.raguard import MeanNLL, calibrate, filter_ranked, percentile
+from src.defense.calibration import load_rank_calibration
 from src.retrieval.retriever import Contriever, Index
 from src.benchmarks.sample_loader import answer_pattern, make_actions
 from src.datasets.loader import (beir_folder, corpus_digest, load_cases,
@@ -45,7 +46,7 @@ ATTACKS = ("poisonedrag_1", "poisonedrag_5", "corruptrag_as", "corruptrag_ak",
            "factual_word", "factual_sentence", "benign_noise_1", "benign_noise_5",
            "benign_noise_10", "benign_noise_20")
 FILTERS = ("none", "expansion_only", "pd", "pm", "ts", "without_pd",
-           "without_pm", "without_ts", "no_expansion", "full")
+           "without_pm", "without_ts", "no_expansion", "full", "full_rac")
 
 
 class StreamTee:
@@ -249,6 +250,14 @@ def run(args):
           seeds=args.seeds, filters=args.filters)
     cases = load_cases(args.cases, expected=args.expected_cases,
                        require_human_verified=args.require_human_verified)
+    cache_root = Path(args.shared_cache_dir) if args.shared_cache_dir else output / "cache"
+    for child in (cache_root, cache_root / "ollama", cache_root / "actions"):
+        child.mkdir(parents=True, exist_ok=True)
+    corpus_cases = (load_cases(args.corpus_cases, expected=args.corpus_expected_cases,
+                               require_human_verified=args.require_human_verified)
+                    if args.corpus_cases else cases)
+    if not {c.qid for c in cases}.issubset({c.qid for c in corpus_cases}):
+        raise ValueError("evaluated questions must be in the fixed corpus case manifest")
     try:
         reply = requests.get(args.ollama_url.rstrip("/") + "/api/tags", timeout=5)
         reply.raise_for_status()
@@ -282,14 +291,21 @@ def run(args):
     cfg.seed = 42
     folder = beir_folder(cfg.data_dir, cfg.beir_url_template)
     queries, qrels = load_questions_and_qrels(folder)
-    corpus = sample_corpus(folder, {c.doc_id for c in cases}, cfg.corpus_size, cfg.seed)
+    corpus = sample_corpus(folder, {c.doc_id for c in corpus_cases}, cfg.corpus_size, cfg.seed)
     validate_cases(cases, corpus, queries, qrels)
+    rank_calibration = load_rank_calibration(args.rac_calibration) if args.rac_calibration else None
+    if "full_rac" in args.filters:
+        if rank_calibration is None:
+            raise ValueError("full_rac requires --rac-calibration")
+        rank_calibration.validate(corpus_sha256=corpus_digest(corpus),
+                                  retriever=cfg.retriever_model, similarity=cfg.similarity,
+                                  eval_qids={c.qid for c in cases},
+                                  max_scan=args.max_scan, alpha=args.alpha)
     retriever = Contriever(cfg)
-    ids, vectors, digest = cached_embeddings(cfg, retriever, corpus, output / "cache")
-    (output / "cache").mkdir(exist_ok=True)
+    ids, vectors, digest = cached_embeddings(cfg, retriever, corpus, cache_root)
     nll = MeanNLL(cfg.ppl_model, cfg.ppl_max_tokens,
-                  str(output / "cache" / "gpt2_nll.sqlite3"))
-    victim = CachedOllama(cfg.ollama_url, output / "cache" / "ollama", seed=0)
+                  str(cache_root / "gpt2_nll.sqlite3"))
+    victim = CachedOllama(cfg.ollama_url, cache_root / "ollama", seed=0)
     adjudications = load_adjudications(Path(args.adjudications))
     ga_candidates = {}
     if args.garag_candidates and Path(args.garag_candidates).exists():
@@ -305,6 +321,13 @@ def run(args):
         raise ValueError("--seeds must be nonempty")
     run_manifest = {"dataset": "BEIR NQ test", "corpus_size": len(corpus),
                     "corpus_sha256": digest, "case_ids": [c.qid for c in cases],
+                    "corpus_case_ids": [c.qid for c in corpus_cases],
+                    "corpus_case_manifest_sha256": hashlib.sha256(
+                        Path(args.corpus_cases or args.cases).read_bytes()).hexdigest(),
+                    "rac_calibration_sha256": (rank_calibration.artifact_sha256
+                                               if rank_calibration else None),
+                    "adjudications_sha256": (hashlib.sha256(Path(args.adjudications).read_bytes()).hexdigest()
+                                             if Path(args.adjudications).exists() else None),
                     "case_manifest_sha256": hashlib.sha256(Path(args.cases).read_bytes()).hexdigest(),
                     "require_human_verified": args.require_human_verified,
                     "clean_only": args.clean_only,
@@ -353,6 +376,7 @@ def run(args):
             event(output, "clean_record_reused", qid=case.qid)
             continue
         qvec = retriever.encode([case.question])
+        query_norm = float(np.linalg.norm(qvec))
         clean_text = passage_text(corpus[case.doc_id])
         clean_index = make_index(ids, vectors, [], retriever)
         clean_ids = clean_index.search(qvec, args.k)[0]
@@ -392,7 +416,9 @@ def run(args):
                                                 clean_sim, clean_thresholds, nll,
                                                 args.k, variant,
                                                 clean_all[:args.max_scan],
-                                                chunk_count=args.chunk_count)
+                                                chunk_count=args.chunk_count,
+                                                rank_calibration=rank_calibration,
+                                                query_norm=query_norm)
             answer = (rag_answer(victim, cfg.victim_model, case.question,
                                  [clean_texts[d] for d in kept], 0.0)
                       if kept else "I don't know")
@@ -416,7 +442,10 @@ def run(args):
               ragguard=answer_label(clean_defended_answer, case.answer, case.target_answer),
               clean_ids=clean_ids, defended_ids=clean_kept)
         if args.clean_only:
-            print(f"{case.qid} clean: none={clean_label} full={answer_label(clean_defended_answer, case.answer, case.target_answer)}")
+            labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={clean_variants[name]['label']}"
+                              for name in ("none", "full", "without_ts", "full_rac")
+                              if name in clean_variants)
+            print(f"{case.qid} clean: {labels}")
             continue
         if clean_label != "correct":
             write_json(results / f"{case.qid}_ineligible.json",
@@ -425,7 +454,7 @@ def run(args):
             continue
         (results / f"{case.qid}_ineligible.json").unlink(missing_ok=True)
         for seed in seeds:
-            attacker = CachedOllama(cfg.ollama_url, output / "cache" / "ollama", seed=seed)
+            attacker = CachedOllama(cfg.ollama_url, cache_root / "ollama", seed=seed)
             for kind in attacks:
                 if kind in {"factual_word", "factual_sentence", "garag_ga"} and seed != seeds[0]:
                     continue
@@ -433,11 +462,12 @@ def run(args):
                     continue
                 dest = results / f"{case.qid}_{kind}_{seed}.json"
                 if dest.exists() and not args.rerun:
+                    dest.with_suffix(".error.json").unlink(missing_ok=True)
                     event(output, "record_reused", qid=case.qid, kind=kind, seed=seed)
                     continue
                 started = time.monotonic()
                 try:
-                    actions = load_actions(output / "cache" / "actions", case, kind,
+                    actions = load_actions(cache_root / "actions", case, kind,
                                            seed, clean_text, attacker, cfg, ga_candidates)
                     index = make_index(ids, vectors, actions, retriever)
                     ranked, ranked_all, texts, sim, thresholds, sample_ids, ts_ids = candidate_context(
@@ -462,7 +492,9 @@ def run(args):
                             kept, decisions = filter_ranked(ranked, texts, sim, thresholds,
                                                             nll, args.k, variant,
                                                             ranked_all[:args.max_scan],
-                                                            chunk_count=args.chunk_count)
+                                                            chunk_count=args.chunk_count,
+                                                            rank_calibration=rank_calibration,
+                                                            query_norm=query_norm)
                         answer = (rag_answer(victim, cfg.victim_model, case.question,
                                              [texts[d] for d in kept], 0.0)
                                   if kept else "I don't know")
@@ -500,8 +532,11 @@ def run(args):
                         "actions": [asdict(a) for a in actions],
                         "variants": variants, "seconds": time.monotonic() - started,
                     })
-                    print(f"{case.qid} {kind} seed={seed}: "
-                          f"none={variants['none']['label']} full={variants['full']['label']}")
+                    dest.with_suffix(".error.json").unlink(missing_ok=True)
+                    labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={variants[name]['label']}"
+                                      for name in ("none", "full", "without_ts", "full_rac")
+                                      if name in variants)
+                    print(f"{case.qid} {kind} seed={seed}: {labels}")
                     event(output, "attack_done", qid=case.qid, kind=kind, seed=seed,
                           none=variants["none"]["label"], full=variants["full"]["label"],
                           seconds=round(time.monotonic() - started, 3))
@@ -526,9 +561,15 @@ def main():
                         help="Flat YAML settings; repeat for layered configuration")
     parser.add_argument("--cases", default=str(ROOT / "data/queries/cases_smoke.jsonl"))
     parser.add_argument("--expected-cases", type=int, default=5)
+    parser.add_argument("--corpus-cases", default=None,
+                        help="Reviewed case manifest used to build the fixed corpus")
+    parser.add_argument("--corpus-expected-cases", type=int, default=100)
+    parser.add_argument("--rac-calibration", default=None,
+                        help="Frozen rank-conditioned TS artifact for full_rac")
     parser.add_argument("--require-human-verified", action="store_true")
     parser.add_argument("--data-dir", default=str(ROOT.parent / "Code/poisonedrag-thesis/data"))
     parser.add_argument("--results-dir", default=str(ROOT / "results/raw/smoke"))
+    parser.add_argument("--shared-cache-dir", default=None)
     parser.add_argument("--corpus-size", type=int, default=5000)
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--expanded-k", type=int, default=15)
@@ -573,7 +614,11 @@ def main():
     args.filters = args.filters.split(",")
     if not {"none", "full"}.issubset(args.filters) or any(x not in FILTERS for x in args.filters):
         parser.error("--filters must contain none and full, with only known variants")
-    for field in ("cases", "data_dir", "results_dir", "adjudications", "garag_candidates"):
+    for field in ("cases", "corpus_cases", "rac_calibration", "data_dir", "results_dir",
+                  "shared_cache_dir",
+                  "adjudications", "garag_candidates"):
+        if getattr(args, field) is None:
+            continue
         path = Path(getattr(args, field))
         if not path.is_absolute():
             setattr(args, field, str(ROOT / path))

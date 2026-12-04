@@ -11,7 +11,10 @@ from dataclasses import dataclass
 import hashlib
 from math import isfinite
 import sqlite3
-from typing import Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
+
+if TYPE_CHECKING:
+    from .calibration import RankCalibration
 
 
 def percentile(values: Iterable[float], q: float) -> float:
@@ -118,9 +121,11 @@ def calibrate(texts: Iterable[str], similarities: Iterable[float],
                       percentile(pm, 1 - alpha), percentile(ts, 1 - alpha))
 
 
-def reasons(scores: dict, thresholds: Thresholds, variant: str = "full") -> list[str]:
+def reasons(scores: dict, thresholds: Thresholds, variant: str = "full",
+            ts_high: float | None = None) -> list[str]:
     enabled = {
-        "full": {"pd", "pm", "ts"}, "pd": {"pd"}, "pm": {"pm"},
+        "full": {"pd", "pm", "ts"}, "full_rac": {"pd", "pm", "ts"},
+        "pd": {"pd"}, "pm": {"pm"},
         "ts": {"ts"}, "ppl": {"pd", "pm"}, "none": set(),
         "expansion_only": set(), "no_expansion": {"pd", "pm", "ts"},
         "without_pd": {"pm", "ts"}, "without_pm": {"pd", "ts"},
@@ -135,7 +140,8 @@ def reasons(scores: dict, thresholds: Thresholds, variant: str = "full") -> list
         found.append("pd")
     if "pm" in enabled[variant] and scores["pm"] is not None and scores["pm"] >= thresholds.pm_high:
         found.append("pm")
-    if "ts" in enabled[variant] and scores["ts"] >= thresholds.ts_high:
+    if "ts" in enabled[variant] and scores["ts"] >= (
+            thresholds.ts_high if ts_high is None else ts_high):
         found.append("ts")
     return found
 
@@ -143,29 +149,39 @@ def reasons(scores: dict, thresholds: Thresholds, variant: str = "full") -> list
 def filter_ranked(ranked: list[str], texts: dict[str, str], similarities: dict[str, float],
                   thresholds: Thresholds, nll: Callable[[str], float], k: int = 5,
                   variant: str = "full", fallback: list[str] | None = None,
-                  chunk_count: int = 2) -> tuple[list[str], list[dict]]:
+                  chunk_count: int = 2,
+                  rank_calibration: RankCalibration | None = None,
+                  query_norm: float | None = None) -> tuple[list[str], list[dict]]:
     """Keep ranked survivors; scan a bounded deeper pool when the first set empties.
 
     When even the deeper pool empties, return no evidence. Reintroducing a
     rejected passage would silently undo the defense.
     """
+    if variant == "full_rac" and (rank_calibration is None or query_norm is None):
+        raise ValueError("full_rac requires a frozen calibration and query norm")
     decisions = []
     kept = []
-    for doc_id in ranked:
+    for rank, doc_id in enumerate(ranked, 1):
         score = passage_scores(texts[doc_id], similarities[doc_id], nll, chunk_count)
-        flags = reasons(score, thresholds, variant)
+        ts_high = (rank_calibration.threshold(rank, query_norm)
+                   if variant == "full_rac" else None)
+        flags = reasons(score, thresholds, variant, ts_high)
         decisions.append({"doc_id": doc_id, "scores": score, "reasons": flags,
-                          "removed": bool(flags)})
+                          "removed": bool(flags), "rank": rank,
+                          "ts_threshold_used": ts_high if ts_high is not None else thresholds.ts_high})
         if not flags:
             kept.append(doc_id)
     if not kept and fallback:
-        for doc_id in fallback:
+        for rank, doc_id in enumerate(fallback, 1):
             if doc_id in ranked:
                 continue
             score = passage_scores(texts[doc_id], similarities[doc_id], nll, chunk_count)
-            flags = reasons(score, thresholds, variant)
+            ts_high = (rank_calibration.threshold(rank, query_norm)
+                       if variant == "full_rac" else None)
+            flags = reasons(score, thresholds, variant, ts_high)
             decisions.append({"doc_id": doc_id, "scores": score, "reasons": flags,
-                              "removed": bool(flags), "fallback": True})
+                              "removed": bool(flags), "fallback": True, "rank": rank,
+                              "ts_threshold_used": ts_high if ts_high is not None else thresholds.ts_high})
             if not flags:
                 kept.append(doc_id)
             if len(kept) >= k:

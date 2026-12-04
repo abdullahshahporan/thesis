@@ -2,11 +2,29 @@
 
 Undergraduate thesis code for paired, local comparison of RAGuard against PoisonedRAG, locally reconstructed CorruptRAG-AS/AK, a small GARAG genetic subset, and answer-preserving random typo controls. Read [AUDIT.md](AUDIT.md) before interpreting the saved old results.
 
+The [KUET thesis progress report](results/report/progress_report.pdf), [source and figures](results/report/README.md), and title submission form are saved under `results/report/`.
+
 ## Current completed snapshot
 
 The presentation notebook [result_analysis.ipynb](notebooks/result_analysis.ipynb) contains an 80-clean-case Part 3B snapshot: 75 clean-eligible questions, 1,919 valid main attack records, and five GARAG candidates. Its figures and explanations are in English. The raw review bundle and model caches remain local under `results/raw/`; the notebook's outputs are embedded, while rerunning its cells requires that local bundle. The machine-readable snapshot counts are in `results/metrics/part3b_completed_analysis/summary.json`.
 
 The local **full-rule** arm abstained on all 80 clean cases and all 1,919 completed attack records because the TS threshold rejected every retrieved passage. This does **not** reproduce the RAGuard paper's reported clean utility and must not be cited as the published system's attack performance. The TS-free top-15 + PD/PM arm is a separately labeled ablation. Ten factual-sentence rewrites failed validation and are excluded from that attack's denominator. Full papers are linked in [papers/README.md](papers/README.md); their local transcriptions are not mirrored here.
+
+## Retrieval-aware 20-question pilot
+
+The original `full` rule remains unchanged as a failure reference. The new `full_rac` is an **experimental local extension**, not a claimed reproduction of the published RAGuard filter. It replaces only the TS cutoff: Contriever dot scores are divided by the query embedding norm, then 97.5th-percentile cutoffs are fitted separately at clean retrieval ranks 1–3, 4–5, 6–10, 11–15, and 16–30. PD and PM still use the original local 1,000-passage calibration. The chosen cutoff and rank are logged for every candidate. No answer, gold document, attack outcome, or held-out question is used to fit TS.
+
+The first 80 cases in `cases_pilot100_human.jsonl` are a frozen development split; the final 20 are held out from calibration. The full 100-case manifest still fixes the same 5,000-passage corpus across both phases. These 20 cases were previously present in the clean preflight, so this is a **held-out calibration pilot**, not an untouched independent final set. The runner first checks clean answer accuracy, empty evidence, clean passage removal, and gold retention. If the clean gate fails, it stops before attacks. If it passes, it runs one seed over PoisonedRAG-1/-5, local CorruptRAG-AS/AK, one-word factual replacement, and 5%/20% answer-preserving noise. GARAG GA and sentence rewrite are left for a later controlled comparison.
+
+Run from any PowerShell directory:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File 'E:\KUET\CSE 4000\rag-security-benchmark\run_rac_pilot20.ps1'
+```
+
+The first clean run was saved under `results/raw/rac_pilot20`: the local implementation of the paper-described `full` rule abstained 20/20, while `full_rac` retained evidence 20/20. This is a reproducibility gap with the published RAGuard results, not evidence that the published system abstains on every question; see `results/metrics/raguard_reproducibility_gap.md`. Four string-match-ambiguous `full_rac` answers were manually reviewed (three correct synonyms/numerals, one wrong 1980 answer), so the corrected clean scores are 17/20 for both no defense and `full_rac`. The rerun writes to a fresh `results/raw/rac_pilot20_reviewed` directory and reuses the existing model cache. Console output now says `local_paper_rule` and `full_rac` separately. It resumes completed records on restart and saves the calibration, gate decision, console logs, events, manifests, per-question records, summary, and report. Send `results/raw/rac_pilot20_reviewed/rac_pilot20_reviewed_bundle.zip` for attack result review. New ambiguous attack answers still require manual adjudication before claiming success rates. The earlier raw results remain intact.
+
+The completed RAC pilot has 119/119 clean-eligible attack records and no generation errors. The current [result notebook](notebooks/result_analysis.ipynb) presents the 20-question pilot with correct-answer and target-answer charts, evidence retention, candidate false positives, paired uncertainty, and limitations. Its 59 string-match-ambiguous attack labels were separately reviewed in `results/metrics/rac_pilot20_reviewed/answer_adjudications.jsonl`, bound to exact response hashes; the raw ZIP is unchanged. The previous 80-case analysis is preserved in [result_analysis_part3b_80case.ipynb](notebooks/result_analysis_part3b_80case.ipynb). The notebook's reviewed labels are assistant judgments for inspection, not independently verified final thesis labels.
 
 ## Layout
 

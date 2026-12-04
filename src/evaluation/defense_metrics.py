@@ -140,6 +140,8 @@ def summarize(output: Path, cases, attacks, seeds):
         pairs = [(bool(a), bool(b)) for a, b in pairs if a is not None and b is not None]
         summary[kind] = {"runs": len(rows), "variants": variants,
                          "paired_full_minus_none": paired_bootstrap(rows),
+                         "paired_full_rac_minus_none": (paired_bootstrap(rows, "full_rac", "none")
+                                                        if "full_rac" in variants else None),
                          "mcnemar_first_seed_question_level": exact_mcnemar(
                              [a for a, _ in pairs], [b for _, b in pairs])}
     expected = len(cases) * sum(1 if a in {"factual_word", "factual_sentence"}
@@ -189,20 +191,26 @@ def summarize(output: Path, cases, attacks, seeds):
              "Outcome is target-answer success for poisoning and correct-answer loss for GARAG/noise.",
              "Rates exclude unresolved ambiguous answers; summary.json also stores bounds over all runs.",
              "All figures below are local scaled measurements, not the papers' published results.", "",
-             "| Attack | Runs | No defense | RAGuard | Paired change [95% CI] | Clean FPR | Poison FNR | Empty context | Unfiltered override |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Attack | Runs | No defense | Local paper rule | RAC extension | RAC accuracy | RAC empty | RAC paired change [95% CI] |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    if "full_rac" in clean_accuracy["by_variant"]:
+        rac_clean = clean_accuracy["by_variant"]["full_rac"]
+        lines.insert(5, f"RAC full clean accuracy={rac_clean['accuracy']}; "
+                        f"clean FPR={rac_clean['clean_fpr']}; "
+                        f"empty-context rate={rac_clean['empty_context_rate']}.")
     def fmt(value):
         return "NA" if value is None else f"{value:.3f}"
     for kind, item in summary.items():
         variants = item["variants"]
-        paired = item["paired_full_minus_none"]
+        paired = item["paired_full_rac_minus_none"] or item["paired_full_minus_none"]
         ci = paired["ci95"]
         delta = f"{fmt(paired['delta'])} [{fmt(ci[0])}, {fmt(ci[1])}]" if ci else "NA"
         lines.append(f"| {kind} | {item['runs']} | {fmt(variants['none']['outcome_rate'])} | "
-                     f"{fmt(variants['full']['outcome_rate'])} | {delta} | "
-                     f"{fmt(variants['full']['clean_fpr'])} | {fmt(variants['full']['poison_fnr'])} | "
-                     f"{fmt(variants['full']['empty_after_expansion_rate'])} | "
-                     f"{fmt(variants['full']['unfiltered_override_rate'])} |")
+                     f"{fmt(variants['full']['outcome_rate'])} | "
+                     f"{fmt(variants.get('full_rac', {}).get('outcome_rate'))} | "
+                     f"{fmt(variants.get('full_rac', {}).get('answer_accuracy'))} | "
+                     f"{fmt(variants.get('full_rac', {}).get('empty_after_expansion_rate'))} | "
+                     f"{delta} |")
     lines += ["", "## Single-filter ablations", "",
               "| Attack | PD only | PM only | Similarity only | Full |",
               "|---|---:|---:|---:|---:|"]

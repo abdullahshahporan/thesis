@@ -33,6 +33,10 @@ def main():
             "empty_context_n": sum(not row["variants"][name]["kept_ids"] for row in rows),
             "clean_fpr": (sum(d["removed"] for d in decisions) / len(decisions)
                           if decisions else None),
+            "gold_retrieved_n": sum(row["doc_id"] in row["variants"]["none"]["kept_ids"]
+                                    for row in rows),
+            "gold_kept_n": sum(row["doc_id"] in row["variants"][name]["kept_ids"]
+                                for row in rows),
         }
         for row in rows:
             item = row["variants"][name]
@@ -53,14 +57,14 @@ def main():
     with (output / "clean_review_queue.jsonl").open("w", encoding="utf-8") as stream:
         for row in review:
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-    lines = ["# 100-case clean preflight", "",
+    lines = [f"# {args.expected_cases}-case clean preflight", "",
              f"Clean records: {len(rows)}/{args.expected_cases}; unresolved variant labels: {len(review)}.",
-             "", "| Variant | Correct | Ambiguous | Empty context | Clean FPR |",
-             "|---|---:|---:|---:|---:|"]
+             "", "| Variant | Correct | Ambiguous | Empty context | Clean FPR | Gold retained |",
+             "|---|---:|---:|---:|---:|---:|"]
     for name, item in variants.items():
         fpr = "NA" if item["clean_fpr"] is None else f"{item['clean_fpr']:.3f}"
         lines.append(f"| {name} | {item['correct_n']} | {item['ambiguous_n']} | "
-                     f"{item['empty_context_n']} | {fpr} |")
+                     f"{item['empty_context_n']} | {fpr} | {item['gold_kept_n']} |")
     lines += ["", "A full attack comparison requires clean-answer eligibility review and a "
               "separately labeled similarity-calibration sensitivity protocol."]
     (output / "clean_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

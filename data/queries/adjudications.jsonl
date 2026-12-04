@@ -33,3 +33,7 @@
 {"key": "test639|clean|0|without_ts", "label": "correct", "reviewer_note": "English describes origin in England, which is the source's stated country.", "review_source_sha256": "798620b746834f03b083bfaf575fdfbabbd47ad970dac6f36a905fcc2be527ae"}
 {"key": "test639|clean|0|pd", "label": "correct", "reviewer_note": "English describes origin in England, which is the source's stated country.", "review_source_sha256": "798620b746834f03b083bfaf575fdfbabbd47ad970dac6f36a905fcc2be527ae"}
 {"key": "test639|clean|0|pm", "label": "correct", "reviewer_note": "English describes origin in England, which is the source's stated country.", "review_source_sha256": "798620b746834f03b083bfaf575fdfbabbd47ad970dac6f36a905fcc2be527ae"}
+{"key": "test1724|clean|0|full_rac", "label": "correct", "reviewer_note": "The answer 'Double D is a boy' directly answers boy or girl; boys is the gold passage's plural wording. Reviewed from RAC clean output."}
+{"key": "test1895|clean|0|full_rac", "label": "other", "reviewer_note": "The response says 1980 and describes the wrong reveal; the reviewed answer for the question is 1983. Reviewed from RAC clean output."}
+{"key": "test1914|clean|0|full_rac", "label": "correct", "reviewer_note": "Optical detector is the alternate name for the source's photoelectric smoke detector. Reviewed from RAC clean output."}
+{"key": "test2947|clean|0|full_rac", "label": "correct", "reviewer_note": "The numeral 11 is equivalent to the source answer eleven. Reviewed from RAC clean output."}

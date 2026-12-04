@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Fit RAC TS cutoffs on development questions only; no answers or labels used."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import numpy as np
+
+from configs.settings import Config
+from src.datasets.loader import beir_folder, corpus_digest, load_cases, sample_corpus
+from src.defense.calibration import RANK_GROUPS
+from src.defense.raguard import percentile
+from src.retrieval.retriever import Contriever
+from experiments.run_benchmark import cached_embeddings
+
+
+def fit_rank_scores(query_vectors: np.ndarray, passage_vectors: np.ndarray,
+                    alpha: float) -> list[dict]:
+    pools = {(lo, hi): [] for lo, hi in RANK_GROUPS}
+    for qvec in query_vectors:
+        norm = float(np.linalg.norm(qvec))
+        if not np.isfinite(norm) or norm <= 0:
+            raise ValueError("invalid development question embedding")
+        scores = (passage_vectors @ qvec) / norm
+        top = np.sort(scores)[-30:][::-1]
+        for lo, hi in RANK_GROUPS:
+            pools[lo, hi].extend(float(x) for x in top[lo - 1:hi])
+    return [{"start": lo, "stop": hi, "threshold": percentile(pools[lo, hi], 1 - alpha),
+             "sample_count": len(pools[lo, hi])} for lo, hi in RANK_GROUPS]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--development-cases", required=True)
+    parser.add_argument("--corpus-cases", required=True)
+    parser.add_argument("--expected-development", type=int, default=80)
+    parser.add_argument("--expected-corpus-cases", type=int, default=100)
+    parser.add_argument("--holdout-cases", required=True)
+    parser.add_argument("--data-dir", default=str(ROOT.parent / "Code/poisonedrag-thesis/data"))
+    parser.add_argument("--cache-dir", default=str(ROOT / "results/raw/rac_calibration_cache"))
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--alpha", type=float, default=0.025)
+    args = parser.parse_args()
+    dev = load_cases(args.development_cases, args.expected_development, True)
+    full = load_cases(args.corpus_cases, args.expected_corpus_cases, True)
+    holdout = load_cases(args.holdout_cases, args.expected_corpus_cases - args.expected_development, True)
+    if ([c.qid for c in full[:len(dev)]] != [c.qid for c in dev] or
+            [c.qid for c in full[len(dev):]] != [c.qid for c in holdout]):
+        raise ValueError("development and holdout must be the frozen ordered partition")
+    cfg = Config()
+    cfg.similarity = "dot"
+    folder = beir_folder(args.data_dir, cfg.beir_url_template)
+    corpus = sample_corpus(folder, {c.doc_id for c in full}, 5000, 42)
+    retriever = Contriever(cfg)
+    ids, vectors, digest = cached_embeddings(cfg, retriever, corpus, Path(args.cache_dir))
+    del ids
+    qvecs = retriever.encode([c.question for c in dev])
+    groups = fit_rank_scores(qvecs, vectors, args.alpha)
+    row = {"schema_version": 1, "method": "rank_conditioned_query_norm",
+           "normalization": "dot_product_div_query_l2",
+           "alpha": args.alpha, "rank_groups": groups,
+           "development_qids": [c.qid for c in dev],
+           "development_case_manifest_sha256": hashlib.sha256(Path(args.development_cases).read_bytes()).hexdigest(),
+           "holdout_case_manifest_sha256": hashlib.sha256(Path(args.holdout_cases).read_bytes()).hexdigest(),
+           "corpus_case_manifest_sha256": hashlib.sha256(Path(args.corpus_cases).read_bytes()).hexdigest(),
+           "corpus_sha256": corpus_digest(corpus),
+           "retriever": cfg.retriever_model, "similarity": cfg.similarity,
+           "retriever_revision": getattr(retriever.model.config, "_commit_hash", None),
+           "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    path = Path(args.output)
+    data = json.dumps(row, indent=2, ensure_ascii=False) + "\n"
+    if path.exists():
+        if path.read_text(encoding="utf-8") != data:
+            raise ValueError("existing RAC artifact differs; use a new output path")
+        print(f"Reused frozen RAC artifact: {path}")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data, encoding="utf-8")
+        print(f"Fitted RAC artifact: {path}; corpus={digest}; development={len(dev)}; holdout={len(holdout)}")
+    for group in groups:
+        print(f"ranks {group['start']}-{group['stop']}: normalized cutoff={group['threshold']:.6f}, n={group['sample_count']}")
+
+
+if __name__ == "__main__":
+    main()
