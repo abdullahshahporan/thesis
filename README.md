@@ -2,6 +2,8 @@
 
 Undergraduate thesis code for paired, local comparison of RAGuard against PoisonedRAG, locally reconstructed CorruptRAG-AS/AK, a small GARAG genetic subset, and answer-preserving random typo controls. Read [AUDIT.md](AUDIT.md) before interpreting the saved old results.
 
+For a file-by-file explanation of the implementation, experiment flow, outputs, and rebuild steps, read the [implementation guide](IMPLEMENTATION_GUIDE.md).
+
 The [KUET thesis progress report](results/report/progress_report.pdf), [source and figures](results/report/README.md), and title submission form are saved under `results/report/`.
 
 ## Current completed snapshot
