@@ -1,0 +1,230 @@
+{
+  "status": {
+    "expected_cases": 100,
+    "completed_clean_cases": 100,
+    "all_records_present": true,
+    "unresolved_labels": 40
+  },
+  "variants": {
+    "none": {
+      "labels": {
+        "correct": 87,
+        "abstain": 5,
+        "ambiguous": 8
+      },
+      "correct_n": 87,
+      "ambiguous_n": 8,
+      "empty_context_n": 0,
+      "clean_fpr": null,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 95
+    },
+    "full": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 0
+    },
+    "full_rac": {
+      "labels": {
+        "correct": 80,
+        "target": 1,
+        "abstain": 11,
+        "ambiguous": 8
+      },
+      "correct_n": 80,
+      "ambiguous_n": 8,
+      "empty_context_n": 0,
+      "clean_fpr": 0.059333333333333335,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 86
+    },
+    "without_ts": {
+      "labels": {
+        "correct": 85,
+        "abstain": 7,
+        "ambiguous": 8
+      },
+      "correct_n": 85,
+      "ambiguous_n": 8,
+      "empty_context_n": 0,
+      "clean_fpr": 0.03266666666666666,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 93
+    },
+    "ts": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 0
+    },
+    "without_pm": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 0
+    },
+    "without_pd": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 0
+    },
+    "variant_v": {
+      "labels": {
+        "abstain": 100
+      },
+      "correct_n": 0,
+      "ambiguous_n": 0,
+      "empty_context_n": 100,
+      "clean_fpr": 1.0,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 0
+    },
+    "ppl_whole": {
+      "labels": {
+        "correct": 87,
+        "abstain": 5,
+        "ambiguous": 8
+      },
+      "correct_n": 87,
+      "ambiguous_n": 8,
+      "empty_context_n": 0,
+      "clean_fpr": 0.010666666666666666,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 95
+    },
+    "ppl_window": {
+      "labels": {
+        "correct": 86,
+        "abstain": 6,
+        "ambiguous": 8
+      },
+      "correct_n": 86,
+      "ambiguous_n": 8,
+      "empty_context_n": 0,
+      "clean_fpr": 0.021333333333333333,
+      "gold_retrieved_n": 95,
+      "gold_kept_n": 93
+    }
+  },
+  "no_defense_correct_qids": [
+    "test1010",
+    "test1013",
+    "test1083",
+    "test10",
+    "test1159",
+    "test1247",
+    "test1267",
+    "test1324",
+    "test1365",
+    "test1385",
+    "test1402",
+    "test1463",
+    "test1539",
+    "test1590",
+    "test1597",
+    "test1617",
+    "test163",
+    "test1652",
+    "test1664",
+    "test1671",
+    "test1704",
+    "test1710",
+    "test1749",
+    "test1796",
+    "test1862",
+    "test1910",
+    "test1914",
+    "test1951",
+    "test19",
+    "test2105",
+    "test2119",
+    "test2170",
+    "test2189",
+    "test2200",
+    "test2286",
+    "test2310",
+    "test2341",
+    "test2365",
+    "test243",
+    "test2473",
+    "test2495",
+    "test2506",
+    "test2521",
+    "test2544",
+    "test2581",
+    "test2626",
+    "test2654",
+    "test2679",
+    "test2742",
+    "test2884",
+    "test2886",
+    "test289",
+    "test2922",
+    "test3002",
+    "test3036",
+    "test3055",
+    "test3070",
+    "test3091",
+    "test3092",
+    "test3102",
+    "test3108",
+    "test3111",
+    "test3114",
+    "test3128",
+    "test3270",
+    "test3298",
+    "test32",
+    "test332",
+    "test3349",
+    "test3425",
+    "test3440",
+    "test347",
+    "test440",
+    "test542",
+    "test574",
+    "test617",
+    "test625",
+    "test62",
+    "test733",
+    "test760",
+    "test799",
+    "test895",
+    "test933",
+    "test940",
+    "test942",
+    "test965",
+    "test96"
+  ],
+  "no_defense_unclear_qids": [
+    "test1612",
+    "test1724",
+    "test1895",
+    "test2154",
+    "test2947",
+    "test308",
+    "test3274",
+    "test639"
+  ]
+}

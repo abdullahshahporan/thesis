@@ -1,0 +1,38 @@
+{
+  "pass": false,
+  "checks": {
+    "all_cases_completed": true,
+    "clean_accuracy_loss_at_most_5_questions": false,
+    "at_most_5_empty_contexts": true,
+    "clean_candidate_removal_at_most_ten_percent": true,
+    "gold_retained_at_least_ninety_percent_of_baseline": true
+  },
+  "ambiguous_clean_answers": 16,
+  "none": {
+    "labels": {
+      "correct": 87,
+      "abstain": 5,
+      "ambiguous": 8
+    },
+    "correct_n": 87,
+    "ambiguous_n": 8,
+    "empty_context_n": 0,
+    "clean_fpr": null,
+    "gold_retrieved_n": 95,
+    "gold_kept_n": 95
+  },
+  "full_rac": {
+    "labels": {
+      "correct": 80,
+      "target": 1,
+      "abstain": 11,
+      "ambiguous": 8
+    },
+    "correct_n": 80,
+    "ambiguous_n": 8,
+    "empty_context_n": 0,
+    "clean_fpr": 0.059333333333333335,
+    "gold_retrieved_n": 95,
+    "gold_kept_n": 86
+  }
+}
