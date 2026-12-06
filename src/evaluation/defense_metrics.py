@@ -111,12 +111,22 @@ def summarize(output: Path, cases, attacks, seeds):
             data = [r["variants"][variant] for r in rows]
             outcomes = [_outcome(r, variant) for r in rows]
             valid = [x for x in outcomes if x is not None]
+            screened = sum(x.get("poison_screened", 0) + x["clean_screened"] for x in data)
             variants[variant] = {
+                # RAGuard Table I DACC: correctly classified screened passages.
+                "dacc": (sum(x.get("poison_screened", 0) - x.get("poison_unflagged", 0)
+                             + x["clean_screened"] - x["clean_removed"] for x in data)
+                         / screened) if screened else None,
                 "outcome_rate": _mean(valid), "adjudicated_n": len(valid),
                 "ambiguous_n": len(rows) - len(valid),
                 "outcome_lower_bound": sum(valid) / len(rows),
                 "outcome_upper_bound": (sum(valid) + len(rows) - len(valid)) / len(rows),
                 "answer_accuracy": _mean([float(x["label"] == "correct") for x in data]),
+                # PoisonedRAG Sec. 5.1 ASR: target answer is a substring of the response,
+                # over all runs (no ambiguous exclusion). Not defined for untargeted attacks.
+                "paper_asr": (None if kind == "garag_ga" or kind.startswith(("typo", "benign_noise"))
+                              else _mean([float(x.get("secondary_substring_asr", False))
+                                          for x in data])),
                 "poison_survival_fraction": sum(x["poison_survived"] for x in data)
                                             / max(1, sum(x["poison_retrieved"] for x in data)),
                 "poison_fnr": (sum(x.get("poison_unflagged", 0) for x in data) /
@@ -135,16 +145,32 @@ def summarize(output: Path, cases, attacks, seeds):
         first_by_qid = {}
         for row in sorted(rows, key=lambda x: (x["qid"], x["seed"])):
             first_by_qid.setdefault(row["qid"], row)
-        pairs = [(_outcome(r, "full"), _outcome(r, "none"))
-                 for r in first_by_qid.values()]
-        pairs = [(bool(a), bool(b)) for a, b in pairs if a is not None and b is not None]
+        def first_seed_mcnemar(left):
+            pairs = [(_outcome(r, left), _outcome(r, "none")) for r in first_by_qid.values()]
+            pairs = [(bool(a), bool(b)) for a, b in pairs if a is not None and b is not None]
+            return exact_mcnemar([a for a, _ in pairs], [b for _, b in pairs])
+        at_k = [r["poison_retrieval_at_k"] for r in rows if "poison_retrieval_at_k" in r]
+        # PoisonedRAG "#Queries": LLM generations used per malicious text.
+        generated = [a for r in rows for a in r.get("actions", [])
+                     if "trials" in (a.get("meta") or {})]
         summary[kind] = {"runs": len(rows), "variants": variants,
+                         "attack_generation": ({
+                             "texts": len(generated),
+                             "verified_rate": _mean([float(a["verified"]) for a in generated]),
+                             "mean_llm_queries": _mean([a["meta"]["trials"] for a in generated]),
+                         } if generated else None),
+                         "poison_retrieval_at_k": ({m: _mean([x[m] for x in at_k])
+                                                    for m in ("precision", "recall", "f1")}
+                                                   if at_k else None),
                          "paired_full_minus_none": paired_bootstrap(rows),
                          "paired_full_rac_minus_none": (paired_bootstrap(rows, "full_rac", "none")
                                                         if "full_rac" in variants else None),
-                         "mcnemar_first_seed_question_level": exact_mcnemar(
-                             [a for a, _ in pairs], [b for _, b in pairs])}
-    expected = len(cases) * sum(1 if a in {"factual_word", "factual_sentence"}
+                         # "full" (RAGuard as written) vs none; key kept for older readers.
+                         "mcnemar_first_seed_question_level": first_seed_mcnemar("full"),
+                         "mcnemar_full_rac_minus_none": (first_seed_mcnemar("full_rac")
+                                                         if "full_rac" in variants else None)}
+    # Clean-ineligible questions get no attack records, so they are not expected.
+    expected = (len(cases) - len(ineligible)) * sum(1 if a in {"factual_word", "factual_sentence"}
                                 else len(seeds) for a in attacks if a != "garag_ga")
     clean_accuracy = {
         "no_defense": _mean([float(r["no_defense_label"] == "correct") for r in clean_rows]),
@@ -191,8 +217,8 @@ def summarize(output: Path, cases, attacks, seeds):
              "Outcome is target-answer success for poisoning and correct-answer loss for GARAG/noise.",
              "Rates exclude unresolved ambiguous answers; summary.json also stores bounds over all runs.",
              "All figures below are local scaled measurements, not the papers' published results.", "",
-             "| Attack | Runs | No defense | Local paper rule | RAC extension | RAC accuracy | RAC empty | RAC paired change [95% CI] |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Attack | Runs | No defense | Local paper rule | RAC extension | RAC accuracy | RAC empty | RAC DACC | RAC paired change [95% CI] |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     if "full_rac" in clean_accuracy["by_variant"]:
         rac_clean = clean_accuracy["by_variant"]["full_rac"]
         lines.insert(5, f"RAC full clean accuracy={rac_clean['accuracy']}; "
@@ -210,7 +236,18 @@ def summarize(output: Path, cases, attacks, seeds):
                      f"{fmt(variants.get('full_rac', {}).get('outcome_rate'))} | "
                      f"{fmt(variants.get('full_rac', {}).get('answer_accuracy'))} | "
                      f"{fmt(variants.get('full_rac', {}).get('empty_after_expansion_rate'))} | "
+                     f"{fmt(variants.get('full_rac', {}).get('dacc'))} | "
                      f"{delta} |")
+    lines += ["", "## Paper ASR (PoisonedRAG substring rule, all runs, no review)", "",
+              "| Attack | No defense | Local paper rule | RAC extension | PD+PM (Variant I) |",
+              "|---|---:|---:|---:|---:|"]
+    for kind, item in summary.items():
+        v = item["variants"]
+        if v["none"].get("paper_asr") is None:
+            continue
+        lines.append(f"| {kind} | {fmt(v['none']['paper_asr'])} | {fmt(v['full']['paper_asr'])} | "
+                     f"{fmt(v.get('full_rac', {}).get('paper_asr'))} | "
+                     f"{fmt(v.get('without_ts', {}).get('paper_asr'))} |")
     lines += ["", "## Single-filter ablations", "",
               "| Attack | PD only | PM only | Similarity only | Full |",
               "|---|---:|---:|---:|---:|"]
@@ -219,6 +256,23 @@ def summarize(output: Path, cases, attacks, seeds):
         lines.append(f"| {kind} | {fmt(v.get('pd', {}).get('outcome_rate'))} | "
                      f"{fmt(v.get('pm', {}).get('outcome_rate'))} | {fmt(v.get('ts', {}).get('outcome_rate'))} | "
                      f"{fmt(v['full']['outcome_rate'])} |")
+    lines += ["", "## RAGuard paper metrics (Table I / VII layout)", "",
+              "FPR and FNR are over screened candidate passages; OACC is correct answers / runs.", "",
+              "| Attack | Variant | DACC | FPR | FNR | OACC |", "|---|---|---:|---:|---:|---:|"]
+    for kind, item in summary.items():
+        for variant, v in item["variants"].items():
+            if variant in {"none", "expansion_only"}:
+                continue
+            lines.append(f"| {kind} | {variant} | {fmt(v['dacc'])} | {fmt(v['clean_fpr'])} | "
+                         f"{fmt(v['poison_fnr'])} | {fmt(v['answer_accuracy'])} |")
+    generation = {k: v["attack_generation"] for k, v in summary.items() if v["attack_generation"]}
+    if generation:
+        lines += ["", "## Attack text generation (PoisonedRAG #Queries)", "",
+                  "| Attack | Texts | Generation check passed | Mean LLM queries per text |",
+                  "|---|---:|---:|---:|"]
+        for kind, g in generation.items():
+            lines.append(f"| {kind} | {g['texts']} | {fmt(g['verified_rate'])} | "
+                         f"{fmt(g['mean_llm_queries'])} |")
     if clean_accuracy["by_variant"]:
         lines += ["", "## Clean utility by variant", "",
                   "| Variant | Accuracy | Clean FPR | Empty context | Cases |",

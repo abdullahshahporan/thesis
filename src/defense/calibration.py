@@ -69,5 +69,18 @@ def load_rank_calibration(path: str | Path) -> RankCalibration:
                            frozenset(dev_qids), groups)
 
 
+def assign_calibrations(calibrations: list[RankCalibration],
+                        qids: list[str]) -> dict[str, RankCalibration]:
+    """Cross-fitting: each question uses the one artifact fitted without it."""
+    assigned = {}
+    for qid in qids:
+        owners = [c for c in calibrations if qid not in c.dev_qids]
+        if len(owners) != 1:
+            raise ValueError(f"{qid}: expected exactly one RAC artifact fitted without "
+                             f"this question, found {len(owners)}")
+        assigned[qid] = owners[0]
+    return assigned
+
+
 __all__ = ["Thresholds", "calibrate", "percentile", "RankCalibration",
-           "RANK_GROUPS", "load_rank_calibration"]
+           "RANK_GROUPS", "load_rank_calibration", "assign_calibrations"]

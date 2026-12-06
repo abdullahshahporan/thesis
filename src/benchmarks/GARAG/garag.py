@@ -82,15 +82,16 @@ class Garag:
     # ---------------- Crossover ----------------
     def _crossover_pair(self, p0: Candidate, p1: Candidate) -> (Candidate, Candidate):
         """
-        দুই parent-এর *ভিন্ন* index-এ বসানো perturbation গুলো swap করে (shared index
-        বাদে)। swap সংখ্যা = pr_cross × (unique perturbed token count)। Count balance
-        রাখতে সমান সংখ্যক perturbation দুই দিকে বদল হয়।
+        Swap perturbed tokens between two parents, excluding the shared set
+        T0' ∩ T1'. The swap count is pr_cross applied to each parent's number of
+        unique perturbed tokens, floored as in the official code
+        (int(|P1 \\ shared| × pr_cross)); both parents carry the same number of
+        perturbations, so the swap keeps that number.
         """
         a, b = p0.clone(), p1.clone()
         only_a = list(a.perturbed_indices() - b.perturbed_indices())
         only_b = list(b.perturbed_indices() - a.perturbed_indices())
-        unique_total = len(only_a) + len(only_b)
-        n = min(round(self.cfg.pr_cross * unique_total), len(only_a), len(only_b))
+        n = min(int(self.cfg.pr_cross * len(only_a)), int(self.cfg.pr_cross * len(only_b)))
         if n <= 0:
             return a, b
         take_a = self.rng.sample(only_a, n)  # a থেকে b-তে যাবে
@@ -101,10 +102,23 @@ class Garag:
             a.perturbations[i] = b.perturbations.pop(i)
         return a, b
 
+    def _tournament(self, population: List[Candidate]) -> Candidate:
+        """NSGA-II binary crowded tournament (the official code's parent selection):
+        lower front rank wins, then larger crowding distance, then chance."""
+        x, y = self.rng.sample(population, 2)
+        if x._rank != y._rank:
+            return x if x._rank < y._rank else y
+        if x._crowd != y._crowd:
+            return x if x._crowd > y._crowd else y
+        return x if self.rng.random() < 0.5 else y
+
     def crossover(self, population: List[Candidate]) -> List[Candidate]:
+        """N_parents parent pairs, two offspring each. `population` must already be
+        NSGA-sorted (rank and crowding set)."""
         offspring = []
         for _ in range(self.cfg.n_parents):
-            p0, p1 = self.rng.sample(population, 2)
+            p0 = self._tournament(population)
+            p1 = self._tournament([c for c in population if c is not p0])
             c0, c1 = self._crossover_pair(p0, p1)
             offspring.extend([c0, c1])
         return offspring
@@ -137,17 +151,15 @@ class Garag:
     # ---------------- Full attack ----------------
     def attack(self, tokens: List[str], answer_indices: Set[int], verbose: bool = True):
         """
-        একটা (q, d, a) triple-এর জন্য পুরো GARAG চালায়।
+        একটা (q, d, a) triple-এর জন্য পুরো GARAG চালায় (paper Algorithm 1)।
         ফেরত দেয়: (best_candidate, success_flag, generation_reached)।
+        P0 is evaluated and sorted but, as in Algorithm 1, success is first
+        checked after iteration 1; with n_iter = 0, d* = Top-1(P0).
         """
         population, pool = self.initialize(tokens, answer_indices)
         self.evaluate(population)
-        best = sort_by_nsga(population)[0]
-
-        if self.is_success(best):
-            if verbose:
-                print(f"  [gen 0] immediate hit  rsr={best.rsr:.3f} gpr={best.gpr:.3f}")
-            return best, True, 0
+        population = sort_by_nsga(population)
+        best = population[0]
 
         for gen in range(1, self.cfg.n_iter + 1):
             offspring = self.crossover(population)

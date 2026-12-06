@@ -30,7 +30,7 @@ class ContrieverRetriever:
         self.max_length = max_length
         torch_dtype = getattr(torch, dtype)
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModel.from_pretrained(model_name, torch_dtype=torch_dtype)
+        self.model = AutoModel.from_pretrained(model_name, dtype=torch_dtype)
         self.model.to(device).eval()
 
     @torch.no_grad()
@@ -52,7 +52,9 @@ class ContrieverRetriever:
     @torch.no_grad()
     def relevance_batch(self, documents, query: str):
         """একই query-র বিপরীতে অনেক document score করা — genetic loop-এ দ্রুত।"""
-        q = self.encode(query)                     # [1, H]
+        if getattr(self, "_query", None) != query:  # query embedding একবারই
+            self._query, self._query_emb = query, self.encode(query)
+        q = self._query_emb                        # [1, H]
         d = self.encode(list(documents))           # [B, H]
         return (d @ q.T).squeeze(-1).tolist()      # [B]
 
@@ -69,11 +71,11 @@ class DPRRetriever:
         self.q_tok = DPRQuestionEncoderTokenizer.from_pretrained(
             "facebook/dpr-question_encoder-single-nq-base")
         self.q_enc = DPRQuestionEncoder.from_pretrained(
-            "facebook/dpr-question_encoder-single-nq-base", torch_dtype=td).to(device).eval()
+            "facebook/dpr-question_encoder-single-nq-base", dtype=td).to(device).eval()
         self.c_tok = DPRContextEncoderTokenizer.from_pretrained(
             "facebook/dpr-ctx_encoder-single-nq-base")
         self.c_enc = DPRContextEncoder.from_pretrained(
-            "facebook/dpr-ctx_encoder-single-nq-base", torch_dtype=td).to(device).eval()
+            "facebook/dpr-ctx_encoder-single-nq-base", dtype=td).to(device).eval()
 
     @torch.no_grad()
     def _embed_query(self, query: str):

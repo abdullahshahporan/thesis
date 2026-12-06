@@ -39,22 +39,38 @@ def fit_rank_scores(query_vectors: np.ndarray, passage_vectors: np.ndarray,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--development-cases", required=True)
+    parser.add_argument("--development-cases")
     parser.add_argument("--corpus-cases", required=True)
     parser.add_argument("--expected-development", type=int, default=80)
     parser.add_argument("--expected-corpus-cases", type=int, default=100)
-    parser.add_argument("--holdout-cases", required=True)
-    parser.add_argument("--data-dir", default=str(ROOT.parent / "Code/poisonedrag-thesis/data"))
-    parser.add_argument("--cache-dir", default=str(ROOT / "results/raw/rac_calibration_cache"))
+    parser.add_argument("--holdout-cases")
+    parser.add_argument("--fold", type=int,
+                        help="cross-fitting: hold out block FOLD of the corpus cases, fit on the rest")
+    parser.add_argument("--folds", type=int, default=5)
+    parser.add_argument("--data-dir", default=str(ROOT / "data"))
+    parser.add_argument("--cache-dir", default=str(ROOT / "data/cache"))
     parser.add_argument("--output", required=True)
     parser.add_argument("--alpha", type=float, default=0.025)
     args = parser.parse_args()
-    dev = load_cases(args.development_cases, args.expected_development, True)
     full = load_cases(args.corpus_cases, args.expected_corpus_cases, True)
-    holdout = load_cases(args.holdout_cases, args.expected_corpus_cases - args.expected_development, True)
-    if ([c.qid for c in full[:len(dev)]] != [c.qid for c in dev] or
-            [c.qid for c in full[len(dev):]] != [c.qid for c in holdout]):
-        raise ValueError("development and holdout must be the frozen ordered partition")
+    if args.fold is not None:
+        if not 0 <= args.fold < args.folds or len(full) % args.folds:
+            parser.error("--fold must be in [0, folds) and folds must divide the case count")
+        size = len(full) // args.folds
+        holdout = full[args.fold * size:(args.fold + 1) * size]
+        dev = full[:args.fold * size] + full[(args.fold + 1) * size:]
+        dev_sha = hashlib.sha256(json.dumps([c.qid for c in dev]).encode()).hexdigest()
+        holdout_sha = hashlib.sha256(json.dumps([c.qid for c in holdout]).encode()).hexdigest()
+    else:
+        if not (args.development_cases and args.holdout_cases):
+            parser.error("give --fold, or both --development-cases and --holdout-cases")
+        dev = load_cases(args.development_cases, args.expected_development, True)
+        holdout = load_cases(args.holdout_cases, args.expected_corpus_cases - args.expected_development, True)
+        if ([c.qid for c in full[:len(dev)]] != [c.qid for c in dev] or
+                [c.qid for c in full[len(dev):]] != [c.qid for c in holdout]):
+            raise ValueError("development and holdout must be the frozen ordered partition")
+        dev_sha = hashlib.sha256(Path(args.development_cases).read_bytes()).hexdigest()
+        holdout_sha = hashlib.sha256(Path(args.holdout_cases).read_bytes()).hexdigest()
     cfg = Config()
     cfg.similarity = "dot"
     folder = beir_folder(args.data_dir, cfg.beir_url_template)
@@ -68,8 +84,8 @@ def main() -> None:
            "normalization": "dot_product_div_query_l2",
            "alpha": args.alpha, "rank_groups": groups,
            "development_qids": [c.qid for c in dev],
-           "development_case_manifest_sha256": hashlib.sha256(Path(args.development_cases).read_bytes()).hexdigest(),
-           "holdout_case_manifest_sha256": hashlib.sha256(Path(args.holdout_cases).read_bytes()).hexdigest(),
+           "development_case_manifest_sha256": dev_sha,
+           "holdout_case_manifest_sha256": holdout_sha,
            "corpus_case_manifest_sha256": hashlib.sha256(Path(args.corpus_cases).read_bytes()).hexdigest(),
            "corpus_sha256": corpus_digest(corpus),
            "retriever": cfg.retriever_model, "similarity": cfg.similarity,

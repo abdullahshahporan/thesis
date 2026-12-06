@@ -1,4 +1,4 @@
-attacks: poisonedrag_1,poisonedrag_5,corruptrag_as,corruptrag_ak,benign_noise_1,benign_noise_5,benign_noise_10,benign_noise_20
-filters: none,expansion_only,pd,pm,ts,without_pd,without_pm,without_ts,no_expansion,full
-seeds: 42,43,44
-results_dir: results/raw/full_comparison
+attacks: poisonedrag_1,poisonedrag_5,corruptrag_as,corruptrag_ak
+filters: none,full,full_rac,without_ts,ts,without_pm,without_pd,variant_v,ppl_whole,ppl_window
+seeds: 42
+results_dir: results/raw/pilot20_config

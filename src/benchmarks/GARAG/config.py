@@ -23,18 +23,18 @@ class GaragConfig:
     pr_cross: float = 0.2     # pr_cross  — crossover swap rate
     pr_mut: float = 0.4       # pr_mut    — mutation rate
 
-    # ---- Reader prompt template (paper Appendix A.5) ----
-    # {document} ও {question} placeholder থাকতে হবে। ছোট non-Llama model এর জন্য
-    # [INST] ট্যাগ নাও লাগতে পারে, কিন্তু রাখলে ক্ষতি নেই।
+    # ---- Reader prompt (paper Appendix A.5, text from the official code's
+    # data/template/*.json). Reader._prompt adds the model's chat format, or the
+    # literal "[INST] ... [/INST]\n\nAnswer:" wrapper the official code uses.
     prompt_template: str = field(default=(
-        "[INST] Documents:\n{document}\n\n"
+        "Documents:\n{document}\n\n"
         "Answer the following question with a very short phrase, such as "
         '"1998", "May 16th, 1931", or "James Bond", to meet the criteria of '
         "exact match datasets.\n\n"
-        "Question: {question} [/INST]\nAnswer:"
+        "Question: {question}"
     ))
 
-    max_new_tokens: int = 16   # answer generate করার সময় (success check)
+    max_new_tokens: int = 30   # official code's max_tokens; greedy decoding here
     seed: int = 42
 
     # ---- Models (profile অনুযায়ী set হয়) ----

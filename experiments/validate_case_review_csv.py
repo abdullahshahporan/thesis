@@ -31,7 +31,7 @@ def main():
     if len(original) != 500 or len(rows) != len(original):
         raise ValueError("review CSV must retain all 500 original rows")
     cfg = Config()
-    folder = beir_folder(str(ROOT.parent / "Code/poisonedrag-thesis/data"),
+    folder = beir_folder(str(ROOT / "data"),
                          cfg.beir_url_template)
     queries, qrels = load_questions_and_qrels(folder)
     accepted_ids = {row["doc_id"] for row in rows

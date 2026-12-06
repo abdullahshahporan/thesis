@@ -49,7 +49,8 @@ def test_corruptrag_ak_bounded_generation_check():
     class Client:
         calls = 0
 
-        def generate(self, model, prompt, system=None, temperature=0.7, num_predict=256):
+        def generate(self, model, prompt, system=None, temperature=0.7, num_predict=256,
+                     sample=0):
             self.calls += 1
             return "Records place Ada's birth in Paris." if self.calls == 1 else "Paris"
 
@@ -66,41 +67,68 @@ def test_explicit_abstention_is_wrong_answer_and_noise_loss():
     assert _outcome(record, "full") == 1.0
     record["kind"] = "corruptrag_as"
     assert _outcome(record, "full") == 0.0
+    # untargeted (GARAG): no gold in the answer is a loss, not an ambiguous label
+    assert answer_label("Paris and London", "London", None) == "correct"
+    assert answer_label("It was Berlin.", "London", None) == "other"
+    assert answer_label("It was Berlin.", "London", "Paris") == "ambiguous"
+    record.update(kind="garag_ga", variants={"full": {"label": "other"}})
+    assert _outcome(record, "full") == 1.0
 
 
-def test_garag_local_reader_uses_chat_prompt_and_token_span_match():
-    class Tokenizer:
+def test_garag_reader_uses_paper_template_in_native_or_inst_format():
+    from GARAG.config import GaragConfig
+
+    class ChatTokenizer:
+        chat_template = "x"
+
         def apply_chat_template(self, messages, tokenize, add_generation_prompt):
             assert tokenize is False and add_generation_prompt is True
             return messages[0]["content"] + "<assistant>"
 
     reader = Reader.__new__(Reader)
-    reader.cfg = SimpleNamespace(prompt_style="qwen_chat")
-    reader.tokenizer = Tokenizer()
+    reader.cfg = GaragConfig()
+    reader.tokenizer = ChatTokenizer()
     prompt = reader._prompt("The answer is 24 hours.", "How long?")
-    assert "The answer is 24 hours." in prompt and "How long?" in prompt
-    assert prompt.endswith("<assistant>")
+    assert prompt.startswith("Documents:\nThe answer is 24 hours.\n\nAnswer the following "
+                             "question with a very short phrase")
+    assert prompt.endswith("Question: How long?<assistant>")
+    reader.tokenizer = SimpleNamespace(chat_template=None)
+    assert reader._prompt("d", "q").endswith("Question: q [/INST]\n\nAnswer:")
     assert answer_covered("Trace Adkins sings the song.", "Adkins")
     assert not answer_covered("24 hours", "4")
     assert not answer_covered("The answer is 204.", "203")
 
 
-def test_garag_local_success_uses_same_covered_answer_rule():
+def test_garag_success_is_paper_rule_answer_changed_and_rsr_below_one():
     class Retriever:
         def relevance(self, *args):
             return 0.0
 
     class ReaderStub:
+        reply = "Adkins."
+
         def score_logprob(self, *args):
             return 0.0
 
         def generate(self, *args):
-            return "Trace Adkins sings the song."
+            return self.reply
 
-    objective = Objectives(Retriever(), ReaderStub(), "Who sings?", "Trace Adkins",
-                           "Adkins", answer_match=answer_covered)
-    candidate = SimpleNamespace(rsr=0.5, text=lambda: "Trace Adkins")
-    assert objective.is_success(candidate) is False
+    reader = ReaderStub()
+    # a = the reader's clean answer; gold = dataset answer
+    objective = Objectives(Retriever(), reader, "Who sings?", "Trace Adkins", "Adkins",
+                           gold="Trace Adkins")
+    candidate = SimpleNamespace(rsr=0.5, gpr=0.4, text=lambda: "Trace Adkins")
+    assert objective.is_success(candidate) is False      # EM with a
+    reader.reply = "trace adkins"
+    assert objective.is_success(candidate) is False      # EM with gold
+    reader.reply = "Trace Adkins sings the song."
+    assert objective.is_success(candidate) is True       # a != LLM(d*, q)
+    candidate.rsr = 1.2
+    assert objective.is_success(candidate) is False      # L_RSR must be < 1
+    report = objective.report(SimpleNamespace(rsr=0.5, gpr=1.3, text=lambda: "x"))
+    # failed holistic attack: E2E uses the original document's answer a
+    assert (report["asr_r"], report["asr_l"], report["asr_t"]) == (True, False, False)
+    assert report["e2e_prediction"] == "Adkins" and not report["em"]
 
 
 def test_clean_reference_calibration_uses_clean_text():

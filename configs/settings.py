@@ -50,6 +50,7 @@ class Config:
     top_k: int = 5                  # k  (paper default 5)
     i_length_words: int = 30        # V  (paper default 30)
     max_i_trials: int = 10          # L  (paper default 50; Fig.5 shows 10 suffices)  # SCALED
+    ak_max_trials: int = 5          # CorruptRAG-AK L (CorruptRAG paper default 5)
 
     # ---- Retriever (paper default: Contriever + dot product) ----
     retriever_model: str = "facebook/contriever"

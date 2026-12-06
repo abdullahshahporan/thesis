@@ -27,45 +27,65 @@ class Reader:
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.model = AutoModelForCausalLM.from_pretrained(
-            cfg.reader_name, torch_dtype=td).to(cfg.device).eval()
+            cfg.reader_name, dtype=td).to(cfg.device).eval()
 
     def _prompt(self, document: str, question: str) -> str:
-        if getattr(self.cfg, "prompt_style", "legacy") == "qwen_chat":
-            content = ("Answer the question using this passage. Give only a short answer.\n"
-                       f"Passage: {document}\nQuestion: {question}")
+        """Paper's exact-QA template (Appendix A.5). The official code writes the
+        Llama/Mistral/Vicuna [INST] tags literally; a model with its own chat
+        template gets the same instruction in that native format instead."""
+        body = self.cfg.prompt_template.format(document=document, question=question)
+        if getattr(self.tokenizer, "chat_template", None):
             return self.tokenizer.apply_chat_template(
-                [{"role": "user", "content": content}],
+                [{"role": "user", "content": body}],
                 tokenize=False, add_generation_prompt=True)
-        return self.cfg.prompt_template.format(document=document, question=question)
+        return f"[INST] {body} [/INST]\n\nAnswer:"
+
+    def score_logprob(self, document: str, question: str, answer: str) -> float:
+        """log p(answer | document, question), teacher forcing দিয়ে।"""
+        return self.score_logprob_batch([document], question, answer)[0]
 
     @torch.no_grad()
-    def score_logprob(self, document: str, question: str, answer: str) -> float:
+    def score_logprob_batch(self, documents, question: str, answer: str,
+                            batch_size: int = 8) -> list:
         """
-        log p(answer | document, question), teacher forcing দিয়ে।
+        অনেক document-এর জন্য log p(answer | d, q) এক forward pass-এ।
 
-        পদ্ধতি: prompt আর (prompt+answer) আলাদা tokenize করে answer token গুলোর
-        অবস্থান বের করি, তারপর model logits থেকে ঠিক ওই position গুলোর log-prob যোগ করি।
-        answer-এর আগে একটা space যোগ করা হয় যাতে BPE/SentencePiece boundary ঠিক থাকে।
+        prompt আর (prompt+answer) আলাদা tokenize করে answer token গুলো বের করি।
+        Left padding দিলে সব row-এর answer token শেষে থাকে, তাই `logits_to_keep`
+        দিয়ে শুধু শেষ কয়েকটা position-এর logits হিসাব হয় (পুরো vocab × length
+        matrix লাগে না)। position_ids attention mask থেকে, যাতে padding কোনো
+        row-এর position বদলায় না।
         """
-        prompt = self._prompt(document, question)
-        answer = answer if answer.startswith((" ", "\n")) else " " + answer
-
-        prompt_ids = self.tokenizer(prompt, return_tensors="pt").input_ids
-        full_ids = self.tokenizer(prompt + answer, return_tensors="pt").input_ids.to(self.device)
-
-        start = prompt_ids.shape[1]          # answer token গুলো এখান থেকে শুরু
-        if full_ids.shape[1] <= start:       # answer একটাও নতুন token দেয়নি (edge case)
-            return -1e4
-
-        logits = self.model(full_ids).logits          # [1, L, V]
-        log_probs = torch.log_softmax(logits, dim=-1)
-
-        total = 0.0
-        for pos in range(start, full_ids.shape[1]):
-            token_id = full_ids[0, pos]
-            # pos-তম token predict হয় (pos-1)-তম position-এর logits থেকে
-            total += float(log_probs[0, pos - 1, token_id])
-        return total
+        pad_id = self.tokenizer.pad_token_id
+        results = []
+        documents = list(documents)
+        for start in range(0, len(documents), batch_size):
+            prompts = [self._prompt(d, question) for d in documents[start:start + batch_size]]
+            # "Answer:" + " a" (official code); a chat prompt already ends in a newline
+            fulls = [self.tokenizer(p + ("" if p.endswith((" ", "\n")) else " ") + answer).input_ids
+                     for p in prompts]
+            n_answer = [len(f) - len(self.tokenizer(p).input_ids) for p, f in zip(prompts, fulls)]
+            width = max(map(len, fulls))
+            ids = torch.full((len(fulls), width), pad_id, dtype=torch.long)
+            mask = torch.zeros((len(fulls), width), dtype=torch.long)
+            for row, full in enumerate(fulls):
+                ids[row, width - len(full):] = torch.tensor(full)
+                mask[row, width - len(full):] = 1
+            keep = max(max(n_answer), 0) + 1
+            logits = self.model(input_ids=ids.to(self.device),
+                                attention_mask=mask.to(self.device),
+                                position_ids=(mask.cumsum(1) - 1).clamp(min=0).to(self.device),
+                                logits_to_keep=keep).logits.float()
+            log_probs = torch.log_softmax(logits, dim=-1)        # [B, keep, V]
+            for row, (full, n) in enumerate(zip(fulls, n_answer)):
+                if n <= 0:  # answer একটাও নতুন token দেয়নি (edge case)
+                    results.append(-1e4)
+                    continue
+                # শেষ n token, প্রত্যেকটা predict হয় তার আগের position থেকে
+                rows = torch.arange(keep - 1 - n, keep - 1)
+                targets = torch.tensor(full[-n:])
+                results.append(float(log_probs[row, rows, targets].sum()))
+        return results
 
     @torch.no_grad()
     def generate(self, document: str, question: str) -> str:

@@ -1,6 +1,6 @@
 # Override with --config configs/base.yaml. Paths are relative to project root.
-cases: data/queries/cases_smoke.jsonl
-expected_cases: 5
+cases: data/queries/cases_rac_holdout20.jsonl
+expected_cases: 20
 corpus_size: 5000
 attacker_model: llama3.1:8b
 victim_model: llama3.1:8b

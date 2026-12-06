@@ -1,27 +1,30 @@
 """
 perturbations.py
 ----------------
-Transformation function f from the GARAG paper (Appendix A.1).
+Transformation function f from the GARAG paper (Sec. 3.1, Appendix A.1).
 
-f randomly picks ONE of four low-level operations and applies it to a single
-word-token:
+f applies ONE randomly chosen low-level operation to a single word token:
 
-    - inner_shuffle : shuffle the middle letters of a word  (len > 3)
-    - truncate      : chop up to 3 chars off the start or end (len > 3)
+    - inner_shuffle : shuffle the letters of a subsequence inside a word (len > 3)
+    - truncate      : remove up to 3 letters from the start or the end (len > 3)
     - keyboard_typo : replace one letter with a QWERTY-adjacent key
-    - natural_typo  : apply a human-style misspelling
+    - natural_typo  : replace the word with a misspelling people actually made
 
-Source note:
-    The operation set follows Eger & Benz (2020), "From hero to zéroe".
-    inner_shuffle / truncate / keyboard_typo are re-implemented directly from
-    the paper's descriptions. natural_typo here is a *simplified* stand-in built
-    from a small common-misspelling table — the original paper mines Wikipedia
-    edit history, which needs an external corpus. This is clearly an
-    approximation (Claude's own simplification), not the paper's exact resource.
+The operations follow Eger & Benz (2020), the source the paper cites (footnote 3).
+natural_typo uses `en.natural`, the naturally occurring English typo table of
+that benchmark: https://github.com/yannikbenz/zeroe (code/attacks/en.natural,
+Apache-2.0; byte-identical to data/noise/en.natural in the official GARAG code,
+https://github.com/zomss/GARAG). sha256 d15fdb2f106ec36c047a680e7d0f865e4dca837d83a50e5607d6584b5bd8aafb.
+Each line is "word misspelling1 misspelling2 ...".
 """
 
 import random
-import string
+import re
+from functools import lru_cache
+from pathlib import Path
+
+_NATURAL_FILE = Path(__file__).with_name("en.natural")
+_WORD = re.compile(r"^[A-Za-z][A-Za-z'-]*$")
 
 # QWERTY neighbours — used by keyboard_typo. Only lowercase letters; we preserve
 # the original case afterwards.
@@ -34,18 +37,20 @@ _KEYBOARD_NEIGHBOURS = {
     "n": "bhjm", "m": "njk",
 }
 
-# A tiny, hand-picked table of frequent human misspellings. Deliberately small
-# and honest about being a subset — extend it or swap in a real edit-history
-# resource for a paper-faithful natural_typo.
-_COMMON_TYPOS = {
-    "the": "teh", "and": "adn", "you": "yuo", "that": "taht",
-    "with": "wiht", "this": "tihs", "have": "ahve", "from": "fom",
-    "they": "thay", "would": "wolud", "there": "thier", "their": "thier",
-    "because": "becuase", "people": "peple", "which": "wich",
-    "receive": "recieve", "believe": "beleive", "definitely": "definately",
-    "separate": "seperate", "government": "goverment", "tomorrow": "tommorow",
-    "necessary": "neccessary", "occurred": "occured", "beginning": "begining",
-}
+
+@lru_cache(maxsize=1)
+def natural_typos() -> dict:
+    """word -> sorted misspellings. Duplicate lines are merged and the file's
+    few markup artifacts (e.g. "[[", "?") are dropped."""
+    table = {}
+    for line in _NATURAL_FILE.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not _WORD.match(parts[0]):
+            continue
+        word, *variants = parts
+        table.setdefault(word, set()).update(
+            v for v in variants if _WORD.match(v) and v != word)
+    return {w: sorted(v) for w, v in table.items() if v}
 
 
 def _keep_case(original_char: str, new_char: str) -> str:
@@ -54,26 +59,26 @@ def _keep_case(original_char: str, new_char: str) -> str:
 
 
 def inner_shuffle(word: str, rng: random.Random) -> str:
-    """মাঝের অক্ষরগুলো shuffle করে; first ও last char অপরিবর্তিত থাকে।"""
+    """Shuffle a random subsequence of the inner letters (first and last stay)."""
     if len(word) <= 3:
         return word
-    middle = list(word[1:-1])
-    # shuffle until it actually changes (single-char middle can't change)
+    inner = word[1:-1]
+    size = rng.randint(2, len(inner))
+    start = rng.randint(0, len(inner) - size)
+    piece = list(inner[start:start + size])
     for _ in range(5):
-        rng.shuffle(middle)
-        candidate = word[0] + "".join(middle) + word[-1]
+        rng.shuffle(piece)
+        candidate = word[0] + inner[:start] + "".join(piece) + inner[start + size:] + word[-1]
         if candidate != word:
             return candidate
     return word
 
 
 def truncate(word: str, rng: random.Random) -> str:
-    """শুরু বা শেষ থেকে সর্বোচ্চ ৩টা অক্ষর কেটে দেয়।"""
+    """Remove 1-3 letters from the start or the end, keeping at least 3 letters."""
     if len(word) <= 3:
         return word
-    # cap so we never delete the whole word — leave at least 2 chars
-    max_cut = min(3, len(word) - 2)
-    n = rng.randint(1, max_cut)
+    n = rng.randint(1, min(3, len(word) - 3))
     return word[n:] if rng.random() < 0.5 else word[:-n]
 
 
@@ -89,20 +94,15 @@ def keyboard_typo(word: str, rng: random.Random) -> str:
 
 
 def natural_typo(word: str, rng: random.Random) -> str:
-    """
-    Human-style misspelling. প্রথমে lookup table দেখে; না পেলে দুইটা পাশাপাশি
-    অক্ষর swap করে (transposition — সবচেয়ে common human typo)।
-    """
+    """Replace the word with one of its recorded natural misspellings; a word
+    not in the table is returned unchanged (as in Eger & Benz)."""
+    table = natural_typos()
+    if word in table:
+        return rng.choice(table[word])
     lower = word.lower()
-    if lower in _COMMON_TYPOS:
-        typo = _COMMON_TYPOS[lower]
-        # crude case restore: capitalise if the original started uppercase
-        return typo.capitalize() if word[:1].isupper() else typo
-    if len(word) > 3:
-        i = rng.randint(0, len(word) - 2)
-        chars = list(word)
-        chars[i], chars[i + 1] = chars[i + 1], chars[i]
-        return "".join(chars)
+    if word[:1].isupper() and lower in table:
+        typo = rng.choice(table[lower])
+        return typo[:1].upper() + typo[1:]
     return word
 
 
@@ -111,9 +111,9 @@ _OPERATIONS = [inner_shuffle, truncate, keyboard_typo, natural_typo]
 
 def perturb_token(word: str, rng: random.Random) -> str:
     """
-    f(d_i): একটা token এ randomly যেকোনো একটা operation apply করে।
-    Punctuation-attached token (যেমন "world,") থেকে punctuation আলাদা করে শুধু
-    alnum core-টা perturb করা হয়, যাতে perturbation গুলো word-like থাকে।
+    f(d_i): apply one randomly chosen operation. An operation that cannot change
+    this word (too short, no recorded typo) gives way to another random one.
+    Leading/trailing punctuation is kept, and only the alphanumeric core changes.
     """
     prefix = ""
     suffix = ""
@@ -127,11 +127,11 @@ def perturb_token(word: str, rng: random.Random) -> str:
     if len(core) < 2:
         return word  # কিছু perturb করার মতো নেই
 
-    op = rng.choice(_OPERATIONS)
-    perturbed = op(core, rng)
-    if perturbed == core:  # op no-op হলে keyboard_typo দিয়ে জোর করে বদলাই
-        perturbed = keyboard_typo(core, rng)
-    return prefix + perturbed + suffix
+    for op in rng.sample(_OPERATIONS, len(_OPERATIONS)):
+        perturbed = op(core, rng)
+        if perturbed != core:
+            return prefix + perturbed + suffix
+    return word
 
 
 def is_perturbable(word: str) -> bool:

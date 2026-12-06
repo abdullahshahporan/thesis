@@ -13,7 +13,7 @@ from src.datasets.query_selection import write_review_candidates
 if __name__ == "__main__":
     cfg = Config()
     prior = load_cases(ROOT / "data/queries/cases_reviewed.jsonl", expected=30)
-    folder = beir_folder(str(ROOT.parent / "Code/poisonedrag-thesis/data"), cfg.beir_url_template)
+    folder = beir_folder(str(ROOT / "data"), cfg.beir_url_template)
     output = ROOT / "data/queries/review_candidates_500.jsonl"
     count = write_review_candidates(folder, output, 500, 42, {case.qid for case in prior})
     print(f"Wrote {count} unlabeled candidates to {output}")

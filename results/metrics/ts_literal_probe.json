@@ -1,0 +1,1321 @@
+{
+  "summary": {
+    "questions": 100,
+    "N": 15,
+    "corpus": 5000,
+    "calibration_size": 1000,
+    "alpha": 0.025,
+    "dot": {
+      "clean_topN_FPR": 1.0,
+      "questions_all_flagged": 100,
+      "questions_none_flagged": 0
+    },
+    "cosine": {
+      "clean_topN_FPR": 1.0,
+      "questions_all_flagged": 100,
+      "questions_none_flagged": 0
+    }
+  },
+  "rows": [
+    {
+      "qid": "test1862",
+      "dot": {
+        "cutoff": 0.6552357465028763,
+        "topN_flagged": 15,
+        "rankN_score": 0.7386977672576904
+      },
+      "cosine": {
+        "cutoff": 0.35099332630634306,
+        "topN_flagged": 15,
+        "rankN_score": 0.3940701484680176
+      }
+    },
+    {
+      "qid": "test2922",
+      "dot": {
+        "cutoff": 0.6581636026501655,
+        "topN_flagged": 15,
+        "rankN_score": 0.7765369415283203
+      },
+      "cosine": {
+        "cutoff": 0.3276266403496265,
+        "topN_flagged": 15,
+        "rankN_score": 0.3800498843193054
+      }
+    },
+    {
+      "qid": "test3108",
+      "dot": {
+        "cutoff": 0.6704928949475288,
+        "topN_flagged": 15,
+        "rankN_score": 0.7968457937240601
+      },
+      "cosine": {
+        "cutoff": 0.33162074238061906,
+        "topN_flagged": 15,
+        "rankN_score": 0.3892064690589905
+      }
+    },
+    {
+      "qid": "test1539",
+      "dot": {
+        "cutoff": 0.6513348564505577,
+        "topN_flagged": 15,
+        "rankN_score": 0.7721531391143799
+      },
+      "cosine": {
+        "cutoff": 0.31164476796984675,
+        "topN_flagged": 15,
+        "rankN_score": 0.37308448553085327
+      }
+    },
+    {
+      "qid": "test799",
+      "dot": {
+        "cutoff": 0.5880277529358862,
+        "topN_flagged": 15,
+        "rankN_score": 0.6996168494224548
+      },
+      "cosine": {
+        "cutoff": 0.29252252355217934,
+        "topN_flagged": 15,
+        "rankN_score": 0.34768152236938477
+      }
+    },
+    {
+      "qid": "test2886",
+      "dot": {
+        "cutoff": 0.605128401517868,
+        "topN_flagged": 15,
+        "rankN_score": 0.7400022745132446
+      },
+      "cosine": {
+        "cutoff": 0.3524939134716987,
+        "topN_flagged": 15,
+        "rankN_score": 0.43467193841934204
+      }
+    },
+    {
+      "qid": "test1083",
+      "dot": {
+        "cutoff": 0.6622456029057503,
+        "topN_flagged": 15,
+        "rankN_score": 0.7932004928588867
+      },
+      "cosine": {
+        "cutoff": 0.34274805188179014,
+        "topN_flagged": 15,
+        "rankN_score": 0.4243208169937134
+      }
+    },
+    {
+      "qid": "test942",
+      "dot": {
+        "cutoff": 0.6077749758958817,
+        "topN_flagged": 15,
+        "rankN_score": 0.7237340807914734
+      },
+      "cosine": {
+        "cutoff": 0.3079888232052326,
+        "topN_flagged": 15,
+        "rankN_score": 0.3879866898059845
+      }
+    },
+    {
+      "qid": "test1894",
+      "dot": {
+        "cutoff": 0.5927274212241173,
+        "topN_flagged": 15,
+        "rankN_score": 0.6931867003440857
+      },
+      "cosine": {
+        "cutoff": 0.31602057367563247,
+        "topN_flagged": 15,
+        "rankN_score": 0.3666788935661316
+      }
+    },
+    {
+      "qid": "test2119",
+      "dot": {
+        "cutoff": 0.5658511951565742,
+        "topN_flagged": 15,
+        "rankN_score": 0.6627034544944763
+      },
+      "cosine": {
+        "cutoff": 0.2930049605667591,
+        "topN_flagged": 15,
+        "rankN_score": 0.33378180861473083
+      }
+    },
+    {
+      "qid": "test1324",
+      "dot": {
+        "cutoff": 0.6099311426281929,
+        "topN_flagged": 15,
+        "rankN_score": 0.755424976348877
+      },
+      "cosine": {
+        "cutoff": 0.3393998622894287,
+        "topN_flagged": 15,
+        "rankN_score": 0.4287319779396057
+      }
+    },
+    {
+      "qid": "test163",
+      "dot": {
+        "cutoff": 0.6420243471860885,
+        "topN_flagged": 15,
+        "rankN_score": 0.7588285207748413
+      },
+      "cosine": {
+        "cutoff": 0.2924866698682308,
+        "topN_flagged": 15,
+        "rankN_score": 0.3334999680519104
+      }
+    },
+    {
+      "qid": "test2742",
+      "dot": {
+        "cutoff": 0.6044452399015425,
+        "topN_flagged": 15,
+        "rankN_score": 0.7148770093917847
+      },
+      "cosine": {
+        "cutoff": 0.3020367130637168,
+        "topN_flagged": 15,
+        "rankN_score": 0.3656582832336426
+      }
+    },
+    {
+      "qid": "test1612",
+      "dot": {
+        "cutoff": 0.6345333248376847,
+        "topN_flagged": 15,
+        "rankN_score": 0.7917892932891846
+      },
+      "cosine": {
+        "cutoff": 0.31017832458019257,
+        "topN_flagged": 15,
+        "rankN_score": 0.37536856532096863
+      }
+    },
+    {
+      "qid": "test3092",
+      "dot": {
+        "cutoff": 0.5915091931819916,
+        "topN_flagged": 15,
+        "rankN_score": 0.7486239671707153
+      },
+      "cosine": {
+        "cutoff": 0.31852066069841384,
+        "topN_flagged": 15,
+        "rankN_score": 0.3853938579559326
+      }
+    },
+    {
+      "qid": "test1652",
+      "dot": {
+        "cutoff": 0.6120605766773224,
+        "topN_flagged": 15,
+        "rankN_score": 0.7484239339828491
+      },
+      "cosine": {
+        "cutoff": 0.27398173585534097,
+        "topN_flagged": 15,
+        "rankN_score": 0.32425838708877563
+      }
+    },
+    {
+      "qid": "test1710",
+      "dot": {
+        "cutoff": 0.6276296541094779,
+        "topN_flagged": 15,
+        "rankN_score": 0.7470759153366089
+      },
+      "cosine": {
+        "cutoff": 0.2983831837773323,
+        "topN_flagged": 15,
+        "rankN_score": 0.35066062211990356
+      }
+    },
+    {
+      "qid": "test625",
+      "dot": {
+        "cutoff": 0.6074389964342117,
+        "topN_flagged": 15,
+        "rankN_score": 0.700924813747406
+      },
+      "cosine": {
+        "cutoff": 0.2834553465247154,
+        "topN_flagged": 15,
+        "rankN_score": 0.32448023557662964
+      }
+    },
+    {
+      "qid": "test10",
+      "dot": {
+        "cutoff": 0.6059978738427162,
+        "topN_flagged": 15,
+        "rankN_score": 0.6913453340530396
+      },
+      "cosine": {
+        "cutoff": 0.30643281340599055,
+        "topN_flagged": 15,
+        "rankN_score": 0.35651296377182007
+      }
+    },
+    {
+      "qid": "test733",
+      "dot": {
+        "cutoff": 0.624744775891304,
+        "topN_flagged": 15,
+        "rankN_score": 0.7565205097198486
+      },
+      "cosine": {
+        "cutoff": 0.29855415225028986,
+        "topN_flagged": 15,
+        "rankN_score": 0.35622844099998474
+      }
+    },
+    {
+      "qid": "test3274",
+      "dot": {
+        "cutoff": 0.6175193578004836,
+        "topN_flagged": 15,
+        "rankN_score": 0.7171492576599121
+      },
+      "cosine": {
+        "cutoff": 0.30850243568420405,
+        "topN_flagged": 15,
+        "rankN_score": 0.3499756455421448
+      }
+    },
+    {
+      "qid": "test617",
+      "dot": {
+        "cutoff": 0.6309998288750648,
+        "topN_flagged": 15,
+        "rankN_score": 0.7622298002243042
+      },
+      "cosine": {
+        "cutoff": 0.32849926576018335,
+        "topN_flagged": 15,
+        "rankN_score": 0.3898710012435913
+      }
+    },
+    {
+      "qid": "test933",
+      "dot": {
+        "cutoff": 0.6346415489912032,
+        "topN_flagged": 15,
+        "rankN_score": 0.7703841924667358
+      },
+      "cosine": {
+        "cutoff": 0.295974338799715,
+        "topN_flagged": 15,
+        "rankN_score": 0.3740943372249603
+      }
+    },
+    {
+      "qid": "test2626",
+      "dot": {
+        "cutoff": 0.6082628294825554,
+        "topN_flagged": 15,
+        "rankN_score": 0.78282630443573
+      },
+      "cosine": {
+        "cutoff": 0.33135733455419536,
+        "topN_flagged": 15,
+        "rankN_score": 0.4190920889377594
+      }
+    },
+    {
+      "qid": "test3425",
+      "dot": {
+        "cutoff": 0.627113065123558,
+        "topN_flagged": 15,
+        "rankN_score": 0.7058233022689819
+      },
+      "cosine": {
+        "cutoff": 0.291171284019947,
+        "topN_flagged": 15,
+        "rankN_score": 0.33798325061798096
+      }
+    },
+    {
+      "qid": "test1749",
+      "dot": {
+        "cutoff": 0.5815013870596885,
+        "topN_flagged": 15,
+        "rankN_score": 0.6993651986122131
+      },
+      "cosine": {
+        "cutoff": 0.2934865429997443,
+        "topN_flagged": 15,
+        "rankN_score": 0.35293009877204895
+      }
+    },
+    {
+      "qid": "test1247",
+      "dot": {
+        "cutoff": 0.5699939996004104,
+        "topN_flagged": 15,
+        "rankN_score": 0.663986086845398
+      },
+      "cosine": {
+        "cutoff": 0.2476494576781988,
+        "topN_flagged": 15,
+        "rankN_score": 0.28307807445526123
+      }
+    },
+    {
+      "qid": "test1365",
+      "dot": {
+        "cutoff": 0.616732519865036,
+        "topN_flagged": 15,
+        "rankN_score": 0.731500506401062
+      },
+      "cosine": {
+        "cutoff": 0.3231443241238594,
+        "topN_flagged": 15,
+        "rankN_score": 0.38498160243034363
+      }
+    },
+    {
+      "qid": "test289",
+      "dot": {
+        "cutoff": 0.6223128750920296,
+        "topN_flagged": 15,
+        "rankN_score": 0.7657939195632935
+      },
+      "cosine": {
+        "cutoff": 0.3075842633843422,
+        "topN_flagged": 15,
+        "rankN_score": 0.37235161662101746
+      }
+    },
+    {
+      "qid": "test2654",
+      "dot": {
+        "cutoff": 0.6255424529314041,
+        "topN_flagged": 15,
+        "rankN_score": 0.7671641111373901
+      },
+      "cosine": {
+        "cutoff": 0.3310897909104824,
+        "topN_flagged": 15,
+        "rankN_score": 0.3910435438156128
+      }
+    },
+    {
+      "qid": "test895",
+      "dot": {
+        "cutoff": 0.7243553936481476,
+        "topN_flagged": 15,
+        "rankN_score": 0.8694785833358765
+      },
+      "cosine": {
+        "cutoff": 0.3582667805254459,
+        "topN_flagged": 15,
+        "rankN_score": 0.42849814891815186
+      }
+    },
+    {
+      "qid": "test3298",
+      "dot": {
+        "cutoff": 0.6227747812867164,
+        "topN_flagged": 15,
+        "rankN_score": 0.7901537418365479
+      },
+      "cosine": {
+        "cutoff": 0.31557844877243035,
+        "topN_flagged": 15,
+        "rankN_score": 0.405561625957489
+      }
+    },
+    {
+      "qid": "test3036",
+      "dot": {
+        "cutoff": 0.6280776545405388,
+        "topN_flagged": 15,
+        "rankN_score": 0.7338919043540955
+      },
+      "cosine": {
+        "cutoff": 0.31117438971996303,
+        "topN_flagged": 15,
+        "rankN_score": 0.35970792174339294
+      }
+    },
+    {
+      "qid": "test965",
+      "dot": {
+        "cutoff": 0.6546251520514488,
+        "topN_flagged": 15,
+        "rankN_score": 0.8503828048706055
+      },
+      "cosine": {
+        "cutoff": 0.3794509276747703,
+        "topN_flagged": 15,
+        "rankN_score": 0.5030674934387207
+      }
+    },
+    {
+      "qid": "test3111",
+      "dot": {
+        "cutoff": 0.6648807436227797,
+        "topN_flagged": 15,
+        "rankN_score": 0.8145650029182434
+      },
+      "cosine": {
+        "cutoff": 0.31477278023958205,
+        "topN_flagged": 15,
+        "rankN_score": 0.3861808776855469
+      }
+    },
+    {
+      "qid": "test96",
+      "dot": {
+        "cutoff": 0.6192029044032096,
+        "topN_flagged": 15,
+        "rankN_score": 0.7360571622848511
+      },
+      "cosine": {
+        "cutoff": 0.2885435581207275,
+        "topN_flagged": 15,
+        "rankN_score": 0.34677743911743164
+      }
+    },
+    {
+      "qid": "test2679",
+      "dot": {
+        "cutoff": 0.533064442873001,
+        "topN_flagged": 15,
+        "rankN_score": 0.63020920753479
+      },
+      "cosine": {
+        "cutoff": 0.25546469241380687,
+        "topN_flagged": 15,
+        "rankN_score": 0.2914736270904541
+      }
+    },
+    {
+      "qid": "test440",
+      "dot": {
+        "cutoff": 0.6320253893733023,
+        "topN_flagged": 15,
+        "rankN_score": 0.7729371190071106
+      },
+      "cosine": {
+        "cutoff": 0.33979287222027776,
+        "topN_flagged": 15,
+        "rankN_score": 0.40605252981185913
+      }
+    },
+    {
+      "qid": "test243",
+      "dot": {
+        "cutoff": 0.6152424827218056,
+        "topN_flagged": 15,
+        "rankN_score": 0.694373369216919
+      },
+      "cosine": {
+        "cutoff": 0.3223196133971214,
+        "topN_flagged": 15,
+        "rankN_score": 0.35714736580848694
+      }
+    },
+    {
+      "qid": "test32",
+      "dot": {
+        "cutoff": 0.5804947093129158,
+        "topN_flagged": 15,
+        "rankN_score": 0.6916202306747437
+      },
+      "cosine": {
+        "cutoff": 0.31609845012426374,
+        "topN_flagged": 15,
+        "rankN_score": 0.36243200302124023
+      }
+    },
+    {
+      "qid": "test2884",
+      "dot": {
+        "cutoff": 0.5453169882297516,
+        "topN_flagged": 15,
+        "rankN_score": 0.6470230221748352
+      },
+      "cosine": {
+        "cutoff": 0.28113881349563596,
+        "topN_flagged": 15,
+        "rankN_score": 0.3197462558746338
+      }
+    },
+    {
+      "qid": "test2189",
+      "dot": {
+        "cutoff": 0.6343761801719665,
+        "topN_flagged": 15,
+        "rankN_score": 0.7632622122764587
+      },
+      "cosine": {
+        "cutoff": 0.3141179606318474,
+        "topN_flagged": 15,
+        "rankN_score": 0.3824364244937897
+      }
+    },
+    {
+      "qid": "test2170",
+      "dot": {
+        "cutoff": 0.5977764502167701,
+        "topN_flagged": 15,
+        "rankN_score": 0.7251706719398499
+      },
+      "cosine": {
+        "cutoff": 0.2957129590213299,
+        "topN_flagged": 15,
+        "rankN_score": 0.3556748628616333
+      }
+    },
+    {
+      "qid": "test3440",
+      "dot": {
+        "cutoff": 0.6245398268103598,
+        "topN_flagged": 15,
+        "rankN_score": 0.7334492206573486
+      },
+      "cosine": {
+        "cutoff": 0.33511946350336075,
+        "topN_flagged": 15,
+        "rankN_score": 0.38996800780296326
+      }
+    },
+    {
+      "qid": "test62",
+      "dot": {
+        "cutoff": 0.6853480830788611,
+        "topN_flagged": 15,
+        "rankN_score": 0.7767727971076965
+      },
+      "cosine": {
+        "cutoff": 0.32456788048148155,
+        "topN_flagged": 15,
+        "rankN_score": 0.3722355365753174
+      }
+    },
+    {
+      "qid": "test1010",
+      "dot": {
+        "cutoff": 0.5947841167449951,
+        "topN_flagged": 15,
+        "rankN_score": 0.7700968980789185
+      },
+      "cosine": {
+        "cutoff": 0.3131912067532539,
+        "topN_flagged": 15,
+        "rankN_score": 0.39459073543548584
+      }
+    },
+    {
+      "qid": "test1385",
+      "dot": {
+        "cutoff": 0.6733191683888433,
+        "topN_flagged": 15,
+        "rankN_score": 0.8111745119094849
+      },
+      "cosine": {
+        "cutoff": 0.32232454642653463,
+        "topN_flagged": 15,
+        "rankN_score": 0.38534286618232727
+      }
+    },
+    {
+      "qid": "test1704",
+      "dot": {
+        "cutoff": 0.7046711772680282,
+        "topN_flagged": 15,
+        "rankN_score": 0.8301301002502441
+      },
+      "cosine": {
+        "cutoff": 0.3406009301543235,
+        "topN_flagged": 15,
+        "rankN_score": 0.41135871410369873
+      }
+    },
+    {
+      "qid": "test2341",
+      "dot": {
+        "cutoff": 0.5935632094740868,
+        "topN_flagged": 15,
+        "rankN_score": 0.6846407651901245
+      },
+      "cosine": {
+        "cutoff": 0.296983428299427,
+        "topN_flagged": 15,
+        "rankN_score": 0.3471255898475647
+      }
+    },
+    {
+      "qid": "test3070",
+      "dot": {
+        "cutoff": 0.6450427517294883,
+        "topN_flagged": 15,
+        "rankN_score": 0.7829022407531738
+      },
+      "cosine": {
+        "cutoff": 0.3337947137653828,
+        "topN_flagged": 15,
+        "rankN_score": 0.39037859439849854
+      }
+    },
+    {
+      "qid": "test574",
+      "dot": {
+        "cutoff": 0.6399719715118408,
+        "topN_flagged": 15,
+        "rankN_score": 0.7945525646209717
+      },
+      "cosine": {
+        "cutoff": 0.3516926057636738,
+        "topN_flagged": 15,
+        "rankN_score": 0.43036434054374695
+      }
+    },
+    {
+      "qid": "test2581",
+      "dot": {
+        "cutoff": 0.6069092765450478,
+        "topN_flagged": 15,
+        "rankN_score": 0.7043782472610474
+      },
+      "cosine": {
+        "cutoff": 0.32689286842942233,
+        "topN_flagged": 15,
+        "rankN_score": 0.37372148036956787
+      }
+    },
+    {
+      "qid": "test1617",
+      "dot": {
+        "cutoff": 0.6408818498253821,
+        "topN_flagged": 15,
+        "rankN_score": 0.7384814023971558
+      },
+      "cosine": {
+        "cutoff": 0.33192328363657,
+        "topN_flagged": 15,
+        "rankN_score": 0.385130375623703
+      }
+    },
+    {
+      "qid": "test1590",
+      "dot": {
+        "cutoff": 0.5855331301689148,
+        "topN_flagged": 15,
+        "rankN_score": 0.7009890079498291
+      },
+      "cosine": {
+        "cutoff": 0.30958123356103895,
+        "topN_flagged": 15,
+        "rankN_score": 0.3776172995567322
+      }
+    },
+    {
+      "qid": "test3002",
+      "dot": {
+        "cutoff": 0.6646628037095069,
+        "topN_flagged": 15,
+        "rankN_score": 0.790276050567627
+      },
+      "cosine": {
+        "cutoff": 0.3204684548079967,
+        "topN_flagged": 15,
+        "rankN_score": 0.38158661127090454
+      }
+    },
+    {
+      "qid": "test2091",
+      "dot": {
+        "cutoff": 0.623002178966999,
+        "topN_flagged": 15,
+        "rankN_score": 0.7856945991516113
+      },
+      "cosine": {
+        "cutoff": 0.3025245763361454,
+        "topN_flagged": 15,
+        "rankN_score": 0.3834165930747986
+      }
+    },
+    {
+      "qid": "test3349",
+      "dot": {
+        "cutoff": 0.6073628276586532,
+        "topN_flagged": 15,
+        "rankN_score": 0.7800276279449463
+      },
+      "cosine": {
+        "cutoff": 0.2896559007465839,
+        "topN_flagged": 15,
+        "rankN_score": 0.365246057510376
+      }
+    },
+    {
+      "qid": "test2105",
+      "dot": {
+        "cutoff": 0.6491783082485199,
+        "topN_flagged": 15,
+        "rankN_score": 0.7657439112663269
+      },
+      "cosine": {
+        "cutoff": 0.2964359067380428,
+        "topN_flagged": 15,
+        "rankN_score": 0.36094504594802856
+      }
+    },
+    {
+      "qid": "test2473",
+      "dot": {
+        "cutoff": 0.5959520369768143,
+        "topN_flagged": 15,
+        "rankN_score": 0.7131942510604858
+      },
+      "cosine": {
+        "cutoff": 0.3014249876141548,
+        "topN_flagged": 15,
+        "rankN_score": 0.355893611907959
+      }
+    },
+    {
+      "qid": "test308",
+      "dot": {
+        "cutoff": 0.6818853586912155,
+        "topN_flagged": 15,
+        "rankN_score": 0.8225841522216797
+      },
+      "cosine": {
+        "cutoff": 0.3432796336710453,
+        "topN_flagged": 15,
+        "rankN_score": 0.41336899995803833
+      }
+    },
+    {
+      "qid": "test2365",
+      "dot": {
+        "cutoff": 0.6106551736593245,
+        "topN_flagged": 15,
+        "rankN_score": 0.7187474966049194
+      },
+      "cosine": {
+        "cutoff": 0.330351161211729,
+        "topN_flagged": 15,
+        "rankN_score": 0.38424816727638245
+      }
+    },
+    {
+      "qid": "test3114",
+      "dot": {
+        "cutoff": 0.5984105065464973,
+        "topN_flagged": 15,
+        "rankN_score": 0.701821506023407
+      },
+      "cosine": {
+        "cutoff": 0.27774161994457247,
+        "topN_flagged": 15,
+        "rankN_score": 0.3252374529838562
+      }
+    },
+    {
+      "qid": "test1267",
+      "dot": {
+        "cutoff": 0.5954702869057655,
+        "topN_flagged": 15,
+        "rankN_score": 0.6929705142974854
+      },
+      "cosine": {
+        "cutoff": 0.30969435572624204,
+        "topN_flagged": 15,
+        "rankN_score": 0.3546257019042969
+      }
+    },
+    {
+      "qid": "test347",
+      "dot": {
+        "cutoff": 0.5971484199166298,
+        "topN_flagged": 15,
+        "rankN_score": 0.7231529951095581
+      },
+      "cosine": {
+        "cutoff": 0.32220549434423446,
+        "topN_flagged": 15,
+        "rankN_score": 0.38780808448791504
+      }
+    },
+    {
+      "qid": "test1402",
+      "dot": {
+        "cutoff": 0.602338457107544,
+        "topN_flagged": 15,
+        "rankN_score": 0.7007923722267151
+      },
+      "cosine": {
+        "cutoff": 0.3146722443401814,
+        "topN_flagged": 15,
+        "rankN_score": 0.3683902621269226
+      }
+    },
+    {
+      "qid": "test2154",
+      "dot": {
+        "cutoff": 0.6036245986819266,
+        "topN_flagged": 15,
+        "rankN_score": 0.6808334589004517
+      },
+      "cosine": {
+        "cutoff": 0.31271637231111526,
+        "topN_flagged": 15,
+        "rankN_score": 0.3624092638492584
+      }
+    },
+    {
+      "qid": "test1159",
+      "dot": {
+        "cutoff": 0.6272682085633278,
+        "topN_flagged": 15,
+        "rankN_score": 0.7659071683883667
+      },
+      "cosine": {
+        "cutoff": 0.33262359648942946,
+        "topN_flagged": 15,
+        "rankN_score": 0.42280492186546326
+      }
+    },
+    {
+      "qid": "test1013",
+      "dot": {
+        "cutoff": 0.6650396928191185,
+        "topN_flagged": 15,
+        "rankN_score": 0.7553789615631104
+      },
+      "cosine": {
+        "cutoff": 0.3225760079920292,
+        "topN_flagged": 15,
+        "rankN_score": 0.38323497772216797
+      }
+    },
+    {
+      "qid": "test760",
+      "dot": {
+        "cutoff": 0.5979684144258499,
+        "topN_flagged": 15,
+        "rankN_score": 0.7051125168800354
+      },
+      "cosine": {
+        "cutoff": 0.2934541955590248,
+        "topN_flagged": 15,
+        "rankN_score": 0.34384793043136597
+      }
+    },
+    {
+      "qid": "test1910",
+      "dot": {
+        "cutoff": 0.5941405072808266,
+        "topN_flagged": 15,
+        "rankN_score": 0.6936261057853699
+      },
+      "cosine": {
+        "cutoff": 0.29325446784496306,
+        "topN_flagged": 15,
+        "rankN_score": 0.34224629402160645
+      }
+    },
+    {
+      "qid": "test1671",
+      "dot": {
+        "cutoff": 0.5765361398458481,
+        "topN_flagged": 15,
+        "rankN_score": 0.6862506866455078
+      },
+      "cosine": {
+        "cutoff": 0.2756482496857643,
+        "topN_flagged": 15,
+        "rankN_score": 0.3275038003921509
+      }
+    },
+    {
+      "qid": "test3091",
+      "dot": {
+        "cutoff": 0.6460175096988677,
+        "topN_flagged": 15,
+        "rankN_score": 0.754189670085907
+      },
+      "cosine": {
+        "cutoff": 0.3351482965052128,
+        "topN_flagged": 15,
+        "rankN_score": 0.40886861085891724
+      }
+    },
+    {
+      "qid": "test542",
+      "dot": {
+        "cutoff": 0.6313001185655593,
+        "topN_flagged": 15,
+        "rankN_score": 0.7603122591972351
+      },
+      "cosine": {
+        "cutoff": 0.30175776258111,
+        "topN_flagged": 15,
+        "rankN_score": 0.35684067010879517
+      }
+    },
+    {
+      "qid": "test3102",
+      "dot": {
+        "cutoff": 0.6183276131749152,
+        "topN_flagged": 15,
+        "rankN_score": 0.7204751968383789
+      },
+      "cosine": {
+        "cutoff": 0.34602539390325543,
+        "topN_flagged": 15,
+        "rankN_score": 0.39763516187667847
+      }
+    },
+    {
+      "qid": "test2955",
+      "dot": {
+        "cutoff": 0.6574096783995628,
+        "topN_flagged": 15,
+        "rankN_score": 0.7331476211547852
+      },
+      "cosine": {
+        "cutoff": 0.32636725828051566,
+        "topN_flagged": 15,
+        "rankN_score": 0.3746563196182251
+      }
+    },
+    {
+      "qid": "test2200",
+      "dot": {
+        "cutoff": 0.6045870110392569,
+        "topN_flagged": 15,
+        "rankN_score": 0.7156803607940674
+      },
+      "cosine": {
+        "cutoff": 0.3016021229326725,
+        "topN_flagged": 15,
+        "rankN_score": 0.3667455017566681
+      }
+    },
+    {
+      "qid": "test332",
+      "dot": {
+        "cutoff": 0.6595916032791136,
+        "topN_flagged": 15,
+        "rankN_score": 0.8070045709609985
+      },
+      "cosine": {
+        "cutoff": 0.3254090689122676,
+        "topN_flagged": 15,
+        "rankN_score": 0.38843196630477905
+      }
+    },
+    {
+      "qid": "test3055",
+      "dot": {
+        "cutoff": 0.6075380340218544,
+        "topN_flagged": 15,
+        "rankN_score": 0.7471165060997009
+      },
+      "cosine": {
+        "cutoff": 0.3061575129628181,
+        "topN_flagged": 15,
+        "rankN_score": 0.37316447496414185
+      }
+    },
+    {
+      "qid": "test639",
+      "dot": {
+        "cutoff": 0.6072298154234886,
+        "topN_flagged": 15,
+        "rankN_score": 0.6868278980255127
+      },
+      "cosine": {
+        "cutoff": 0.3154193744063377,
+        "topN_flagged": 15,
+        "rankN_score": 0.35327184200286865
+      }
+    },
+    {
+      "qid": "test1796",
+      "dot": {
+        "cutoff": 0.5939227581024169,
+        "topN_flagged": 15,
+        "rankN_score": 0.7506222724914551
+      },
+      "cosine": {
+        "cutoff": 0.31723498031497,
+        "topN_flagged": 15,
+        "rankN_score": 0.39166033267974854
+      }
+    },
+    {
+      "qid": "test1951",
+      "dot": {
+        "cutoff": 0.649259403347969,
+        "topN_flagged": 15,
+        "rankN_score": 0.8086937069892883
+      },
+      "cosine": {
+        "cutoff": 0.3258942134678363,
+        "topN_flagged": 15,
+        "rankN_score": 0.4176798462867737
+      }
+    },
+    {
+      "qid": "test1579",
+      "dot": {
+        "cutoff": 0.6479954779148102,
+        "topN_flagged": 15,
+        "rankN_score": 0.7961072325706482
+      },
+      "cosine": {
+        "cutoff": 0.34978312328457833,
+        "topN_flagged": 15,
+        "rankN_score": 0.427219420671463
+      }
+    },
+    {
+      "qid": "test1724",
+      "dot": {
+        "cutoff": 0.6486643403768539,
+        "topN_flagged": 15,
+        "rankN_score": 0.737191915512085
+      },
+      "cosine": {
+        "cutoff": 0.29050974473357194,
+        "topN_flagged": 15,
+        "rankN_score": 0.32588446140289307
+      }
+    },
+    {
+      "qid": "test2947",
+      "dot": {
+        "cutoff": 0.5819382444024086,
+        "topN_flagged": 15,
+        "rankN_score": 0.6946684718132019
+      },
+      "cosine": {
+        "cutoff": 0.32009758725762366,
+        "topN_flagged": 15,
+        "rankN_score": 0.3677625358104706
+      }
+    },
+    {
+      "qid": "test2544",
+      "dot": {
+        "cutoff": 0.6132984951138496,
+        "topN_flagged": 15,
+        "rankN_score": 0.7845269441604614
+      },
+      "cosine": {
+        "cutoff": 0.3175480894744396,
+        "topN_flagged": 15,
+        "rankN_score": 0.39008453488349915
+      }
+    },
+    {
+      "qid": "test2286",
+      "dot": {
+        "cutoff": 0.6450833618640899,
+        "topN_flagged": 15,
+        "rankN_score": 0.798292875289917
+      },
+      "cosine": {
+        "cutoff": 0.3285828404128551,
+        "topN_flagged": 15,
+        "rankN_score": 0.4145631194114685
+      }
+    },
+    {
+      "qid": "test19",
+      "dot": {
+        "cutoff": 0.6383093088865279,
+        "topN_flagged": 15,
+        "rankN_score": 0.792901337146759
+      },
+      "cosine": {
+        "cutoff": 0.3186964757740497,
+        "topN_flagged": 15,
+        "rankN_score": 0.41855543851852417
+      }
+    },
+    {
+      "qid": "test940",
+      "dot": {
+        "cutoff": 0.6030811533331871,
+        "topN_flagged": 15,
+        "rankN_score": 0.7692713737487793
+      },
+      "cosine": {
+        "cutoff": 0.28307970762252804,
+        "topN_flagged": 15,
+        "rankN_score": 0.34857815504074097
+      }
+    },
+    {
+      "qid": "test2521",
+      "dot": {
+        "cutoff": 0.5819134846329689,
+        "topN_flagged": 15,
+        "rankN_score": 0.7242181897163391
+      },
+      "cosine": {
+        "cutoff": 0.31742120534181595,
+        "topN_flagged": 15,
+        "rankN_score": 0.3876611590385437
+      }
+    },
+    {
+      "qid": "test2495",
+      "dot": {
+        "cutoff": 0.5775726035237312,
+        "topN_flagged": 15,
+        "rankN_score": 0.6739388108253479
+      },
+      "cosine": {
+        "cutoff": 0.2946060389280319,
+        "topN_flagged": 15,
+        "rankN_score": 0.3386988341808319
+      }
+    },
+    {
+      "qid": "test1750",
+      "dot": {
+        "cutoff": 0.6420816123485563,
+        "topN_flagged": 15,
+        "rankN_score": 0.7601604461669922
+      },
+      "cosine": {
+        "cutoff": 0.31412969082593917,
+        "topN_flagged": 15,
+        "rankN_score": 0.37981274724006653
+      }
+    },
+    {
+      "qid": "test1463",
+      "dot": {
+        "cutoff": 0.6434842139482498,
+        "topN_flagged": 15,
+        "rankN_score": 0.7865051627159119
+      },
+      "cosine": {
+        "cutoff": 0.3282397925853729,
+        "topN_flagged": 15,
+        "rankN_score": 0.38217031955718994
+      }
+    },
+    {
+      "qid": "test2310",
+      "dot": {
+        "cutoff": 0.6135246276855468,
+        "topN_flagged": 15,
+        "rankN_score": 0.75249844789505
+      },
+      "cosine": {
+        "cutoff": 0.2981611043214798,
+        "topN_flagged": 15,
+        "rankN_score": 0.37170565128326416
+      }
+    },
+    {
+      "qid": "test1895",
+      "dot": {
+        "cutoff": 0.6196743980050086,
+        "topN_flagged": 15,
+        "rankN_score": 0.7536303997039795
+      },
+      "cosine": {
+        "cutoff": 0.32042176872491834,
+        "topN_flagged": 15,
+        "rankN_score": 0.38326942920684814
+      }
+    },
+    {
+      "qid": "test3128",
+      "dot": {
+        "cutoff": 0.6693025648593902,
+        "topN_flagged": 15,
+        "rankN_score": 0.7792553901672363
+      },
+      "cosine": {
+        "cutoff": 0.32241219505667684,
+        "topN_flagged": 15,
+        "rankN_score": 0.3903714120388031
+      }
+    },
+    {
+      "qid": "test1914",
+      "dot": {
+        "cutoff": 0.6492183074355125,
+        "topN_flagged": 15,
+        "rankN_score": 0.7703779935836792
+      },
+      "cosine": {
+        "cutoff": 0.3180617973208427,
+        "topN_flagged": 15,
+        "rankN_score": 0.37965473532676697
+      }
+    },
+    {
+      "qid": "test2506",
+      "dot": {
+        "cutoff": 0.6408606201410293,
+        "topN_flagged": 15,
+        "rankN_score": 0.7621256709098816
+      },
+      "cosine": {
+        "cutoff": 0.3169992282986641,
+        "topN_flagged": 15,
+        "rankN_score": 0.36613452434539795
+      }
+    },
+    {
+      "qid": "test1664",
+      "dot": {
+        "cutoff": 0.6059027850627898,
+        "topN_flagged": 15,
+        "rankN_score": 0.7102144956588745
+      },
+      "cosine": {
+        "cutoff": 0.2919908605515957,
+        "topN_flagged": 15,
+        "rankN_score": 0.3531433641910553
+      }
+    },
+    {
+      "qid": "test1597",
+      "dot": {
+        "cutoff": 0.6190049350261687,
+        "topN_flagged": 15,
+        "rankN_score": 0.7065410017967224
+      },
+      "cosine": {
+        "cutoff": 0.2984936252236366,
+        "topN_flagged": 15,
+        "rankN_score": 0.35039442777633667
+      }
+    },
+    {
+      "qid": "test3270",
+      "dot": {
+        "cutoff": 0.6129692807793617,
+        "topN_flagged": 15,
+        "rankN_score": 0.7293975949287415
+      },
+      "cosine": {
+        "cutoff": 0.33266957104206085,
+        "topN_flagged": 15,
+        "rankN_score": 0.40942510962486267
+      }
+    }
+  ]
+}

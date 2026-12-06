@@ -15,6 +15,11 @@ from difflib import SequenceMatcher
 _SENT_SPLIT = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"\'(])')
 
 
+def answer_pattern(answer: str):
+    """Whole-word, case-insensitive match: target "48" does not match "1948"."""
+    return re.compile(r"(?<!\w)" + re.escape(answer) + r"(?!\w)", re.IGNORECASE)
+
+
 def split_sentences(text: str) -> list[str]:
     """Split a passage into sentences. Always returns at least one element."""
     text = (text or "").strip()

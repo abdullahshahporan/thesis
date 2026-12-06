@@ -16,3 +16,6 @@ papers/*.md
 *.sqlite3
 *.npy
 *.zip
+data/nq/
+data/cache/
+WORKLOG.md

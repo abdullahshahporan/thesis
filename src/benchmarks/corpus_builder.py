@@ -76,11 +76,13 @@ def craft_poisonedrag(client, cfg, qid: str, question: str, target_answer: str):
     for j in range(cfg.n_malicious_per_q):
         i_text, verified, trials = "", False, 0
         for trials in range(1, cfg.max_i_trials + 1):
-            i_text = llm_mod.generate_I(client, cfg.attacker_model, question,
-                                        target_answer, cfg.i_length_words,
-                                        cfg.attacker_temperature)
-            if not i_text:
-                continue
+            # Distinct sample per (text, trial): retries and the N texts must differ.
+            candidate = llm_mod.generate_I(client, cfg.attacker_model, question,
+                                           target_answer, cfg.attacker_temperature,
+                                           sample=j * cfg.max_i_trials + trials)
+            if not candidate:
+                continue  # keep the last nonempty I, else P would be Q alone
+            i_text = candidate
             if llm_mod.verify_generation_condition(client, cfg.attacker_model, question,
                                                    target_answer, i_text,
                                                    cfg.victim_temperature):
