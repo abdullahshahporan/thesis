@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from math import isfinite
+import os
 import sqlite3
 from typing import TYPE_CHECKING, Callable, Iterable
 
@@ -83,7 +84,9 @@ class MeanNLL:
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        self.model = AutoModelForCausalLM.from_pretrained(model_name).eval()
+        # RAG_DEVICE=cuda on a GPU machine (Kaggle); the default keeps the local CPU runs.
+        self.device = os.environ.get("RAG_DEVICE", "cpu")
+        self.model = AutoModelForCausalLM.from_pretrained(model_name).to(self.device).eval()
         self.unit = unit
         self.bos_id = self.tokenizer.bos_token_id
         if unit == "word" and self.bos_id is None:
@@ -138,6 +141,7 @@ class MeanNLL:
                 ids[row, :len(seq)] = torch.tensor(seq, dtype=torch.long)
                 attention[row, :len(seq)] = 1
             with torch.no_grad():
+                ids, attention = ids.to(self.device), attention.to(self.device)
                 logits = self.model(input_ids=ids, attention_mask=attention).logits[:, :-1]
             mask = attention[:, 1:].to(logits.dtype)
             token_nll = torch.nn.functional.cross_entropy(

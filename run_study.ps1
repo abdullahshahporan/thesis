@@ -30,7 +30,9 @@ $garag = Join-Path $project "data\benchmark_samples\garag\candidates_$Scale.json
 $garagSummary = Join-Path $project "data\benchmark_samples\garag\candidates_${Scale}_summary.json"
 # Fold k holds out questions 20k..20k+19 of the 100 and is fitted on the other 80;
 # each question uses the fold fitted without it.
-$calibrations = @($folds | ForEach-Object { Join-Path $project "data\calibration\rac_fold$_.json" })
+# Each run fits its own artifacts: the fitter refuses to overwrite one made by other code.
+# data\calibration\ keeps the frozen full100_v1 artifacts.
+$calibrations = @($folds | ForEach-Object { Join-Path $root "calibration\rac_fold$_.json" })
 # PoisonedRAG black-box (S = Q) and white-box (HotFlip S), N = 1 and 5; CorruptRAG AS and AK.
 # GARAG is added for every question with a holistic candidate. wb_5 runs before wb_1, whose
 # text is wb_5's first text.

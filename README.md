@@ -33,6 +33,16 @@ Steps: unit tests, GARAG search, 5-fold cross-fitted RAC calibration, clean run 
 
 Ctrl+C is safe: rerun the same command to resume. Use a new `-RunName` only after a code change. Everything goes to `results/raw/<RunName>/`: `terminal.log`, `garag.log`, `clean/`, `attack/` (`report.md`, `summary.json`, `records/`), and `<RunName>_bundle.zip`.
 
+## Run on Linux or a Kaggle GPU
+
+`run_study.sh` runs the same steps. Settings are environment variables (see the top of the script): `RUN_NAME` (required), `VICTIM_MODEL`, `ATTACKER_MODEL`, `CORPUS_SIZE`, `GARAG_READER`, `RAG_DEVICE`, `CONTINUE_PAST_GATE`. `RAG_DEVICE=cuda` puts Contriever and GPT-2 on the GPU; the answering model runs in Ollama, which uses the GPU by itself.
+
+```bash
+RUN_NAME=kaggle_qwen14b_v1 VICTIM_MODEL=qwen2.5:14b CONTINUE_PAST_GATE=1 bash run_study.sh
+```
+
+With the defaults (corpus 5000, Qwen2.5-0.5B GARAG reader) it reuses the frozen `full100_v1` RAC cutoffs and GARAG candidates, so only the answering model changes.
+
 ## Results
 
 The final run is `full100_v1` (100 questions, 87 eligible). Its shareable results are in [`results/metrics/full100_v1/`](results/metrics/full100_v1/), and [`notebooks/result_analysis.ipynb`](notebooks/result_analysis.ipynb) shows the main tables and can be read directly on GitHub. Main findings:

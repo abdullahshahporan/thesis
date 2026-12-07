@@ -30,10 +30,12 @@ class Contriever:
     def __init__(self, cfg):
         from transformers import AutoTokenizer, AutoModel
         self.cfg = cfg
-        torch.set_num_threads(os.cpu_count() or 4)     # no GPU here, use the cores
-        print(f"[retriever] loading {cfg.retriever_model} on CPU ...")
+        torch.set_num_threads(os.cpu_count() or 4)
+        # RAG_DEVICE=cuda on a GPU machine (Kaggle); the default keeps the local CPU runs.
+        self.device = os.environ.get("RAG_DEVICE", "cpu")
+        print(f"[retriever] loading {cfg.retriever_model} on {self.device} ...")
         self.tokenizer = AutoTokenizer.from_pretrained(cfg.retriever_model)
-        self.model = AutoModel.from_pretrained(cfg.retriever_model).eval()
+        self.model = AutoModel.from_pretrained(cfg.retriever_model).to(self.device).eval()
 
     @torch.no_grad()
     def encode(self, texts: list[str]) -> np.ndarray:
@@ -44,7 +46,7 @@ class Contriever:
         for i in range(0, len(texts), bs):
             enc = self.tokenizer(texts[i:i + bs], padding=True, truncation=True,
                                  max_length=self.cfg.max_passage_tokens,
-                                 return_tensors="pt")
+                                 return_tensors="pt").to(self.device)
             h = self.model(**enc).last_hidden_state
             out.append(_mean_pool(h, enc["attention_mask"]).cpu().numpy().astype(np.float32))
         embs = np.vstack(out)

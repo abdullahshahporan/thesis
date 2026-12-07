@@ -51,6 +51,8 @@ def main() -> None:
     parser.add_argument("--cache-dir", default=str(ROOT / "data/cache"))
     parser.add_argument("--output", required=True)
     parser.add_argument("--alpha", type=float, default=0.025)
+    parser.add_argument("--corpus-size", type=int, default=5000,
+                        help="must match run_benchmark.py --corpus-size")
     args = parser.parse_args()
     full = load_cases(args.corpus_cases, args.expected_corpus_cases, True)
     if args.fold is not None:
@@ -74,7 +76,7 @@ def main() -> None:
     cfg = Config()
     cfg.similarity = "dot"
     folder = beir_folder(args.data_dir, cfg.beir_url_template)
-    corpus = sample_corpus(folder, {c.doc_id for c in full}, 5000, 42)
+    corpus = sample_corpus(folder, {c.doc_id for c in full}, args.corpus_size, 42)
     retriever = Contriever(cfg)
     ids, vectors, digest = cached_embeddings(cfg, retriever, corpus, Path(args.cache_dir))
     del ids
