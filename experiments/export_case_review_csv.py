@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-source = ROOT / "data/queries/review_candidates_500.jsonl"
-output = ROOT / "data/queries/review_candidates_500.csv"
+ap = argparse.ArgumentParser(description=__doc__)
+ap.add_argument("--queue", default="data/queries/review_candidates_500.jsonl")
+args = ap.parse_args()
+source = ROOT / args.queue
+output = source.with_suffix(".csv")
+if output.exists():
+    raise FileExistsError(f"{output} exists and may hold review work; keep it")
 rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines()
         if line.strip()]
-if len(rows) != 500 or len({row["qid"] for row in rows}) != 500:
-    raise ValueError("expected 500 distinct review candidates")
+if not rows or len({row["qid"] for row in rows}) != len(rows):
+    raise ValueError("expected distinct review candidates")
 fields = ["qid", "question", "doc_id", "source_text", "answer", "target_answer",
           "review_status", "reviewer", "review_date", "review_note"]
 with output.open("w", encoding="utf-8-sig", newline="") as stream:

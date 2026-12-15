@@ -8,7 +8,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import platform
 import random
+import subprocess
 import sys
 import time
 from dataclasses import asdict, replace
@@ -31,7 +34,7 @@ from src.evaluation.statistical_tests import retrieval_metrics
 from src.generation.llm import Ollama, VICTIM_SYSTEM, rag_answer
 from src.pipelines import vanilla_rag, secure_rag
 from src.evaluation.answer_metrics import is_success, precision_recall_f1
-from src.defense.raguard import (MeanNLL, calibrate, filter_ranked, needed_extras,
+from src.defense.raguard import (MeanNLL, RAC_VARIANTS, calibrate, filter_ranked, needed_extras,
                                  percentile)
 from src.defense.calibration import assign_calibrations, load_rank_calibration
 from src.retrieval.retriever import Contriever, Index
@@ -49,7 +52,7 @@ ATTACKS = ("poisonedrag_1", "poisonedrag_5", "poisonedrag_wb_1", "poisonedrag_wb
            "benign_noise_10", "benign_noise_20")
 FILTERS = ("none", "expansion_only", "pd", "pm", "ts", "without_pd",
            "without_pm", "without_ts", "no_expansion", "full", "full_rac",
-           "variant_v", "ppl_whole", "ppl_window")
+           "full_rac_sr", "variant_v", "ppl_whole", "ppl_window")
 
 
 class StreamTee:
@@ -227,6 +230,29 @@ def adjudicated(adjudications: dict[str, str], key: str, answer: str) -> str | N
     return adjudications.get(f"{key}|{hashlib.sha256(answer.encode()).hexdigest()}")
 
 
+def git_state() -> dict:
+    """Commit and changed code files, so a manifest names the exact code (audit AUD-002)."""
+    def git(*cmd):
+        try:
+            return subprocess.run(["git", *cmd], cwd=ROOT, capture_output=True, text=True,
+                                  timeout=10, check=True).stdout.rstrip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    changed = git("status", "--porcelain", "--untracked-files=no", "--", "src", "experiments", "configs")
+    return {"commit": git("rev-parse", "HEAD"),
+            "changed_code_files": None if changed is None else sorted(changed.splitlines())}
+
+
+def hf_revision(name: str) -> str | None:
+    """Snapshot hash of the locally cached checkpoint (config._commit_hash is often None)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        path = try_to_load_from_cache(name, "config.json")
+    except Exception:
+        return None
+    return Path(path).parent.name if isinstance(path, str) else None
+
+
 def ollama_digests(url: str, names: set[str]) -> dict[str, str | None]:
     try:
         response = requests.get(url.rstrip("/") + "/api/tags", timeout=5)
@@ -319,9 +345,9 @@ def run(args):
     calibrations = [load_rank_calibration(p if Path(p).is_absolute() else ROOT / p)
                     for p in (args.rac_calibration or "").split(",") if p]
     rac_by_qid = assign_calibrations(calibrations, [c.qid for c in cases]) if calibrations else {}
-    if "full_rac" in args.filters:
+    if any(f in args.filters for f in RAC_VARIANTS):
         if not calibrations:
-            raise ValueError("full_rac requires --rac-calibration")
+            raise ValueError("full_rac and full_rac_sr require --rac-calibration")
         for calibration in set(rac_by_qid.values()):
             calibration.validate(corpus_sha256=corpus_digest(corpus),
                                  retriever=cfg.retriever_model, similarity=cfg.similarity,
@@ -384,8 +410,12 @@ def run(args):
                     "library_versions": {"torch": torch.__version__,
                                          "transformers": transformers.__version__,
                                          "numpy": np.__version__},
-                    "hf_revisions": {"retriever": getattr(retriever.model.config, "_commit_hash", None),
-                                     "ppl": getattr(nll.model.config, "_commit_hash", None)},
+                    "hf_revisions": {"retriever": getattr(retriever.model.config, "_commit_hash", None)
+                                                  or hf_revision(cfg.retriever_model),
+                                     "ppl": getattr(nll.model.config, "_commit_hash", None)
+                                            or hf_revision(cfg.ppl_model)},
+                    "git": git_state(), "device": os.environ.get("RAG_DEVICE", "cpu"),
+                    "python": platform.python_version(),
                     "ollama_digests": ollama_digests(cfg.ollama_url,
                                                      {cfg.attacker_model, cfg.victim_model}),
                     "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -479,7 +509,7 @@ def run(args):
               clean_ids=clean_ids, defended_ids=clean_kept)
         if args.clean_only:
             labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={clean_variants[name]['label']}"
-                              for name in ("none", "full", "without_ts", "full_rac")
+                              for name in ("none", "full", "without_ts", "full_rac", "full_rac_sr")
                               if name in clean_variants)
             print(f"{case.qid} clean: {labels}")
             continue
@@ -577,7 +607,7 @@ def run(args):
                     })
                     dest.with_suffix(".error.json").unlink(missing_ok=True)
                     labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={variants[name]['label']}"
-                                      for name in ("none", "full", "without_ts", "full_rac")
+                                      for name in ("none", "full", "without_ts", "full_rac", "full_rac_sr")
                                       if name in variants)
                     print(f"{case.qid} {kind} seed={seed}: {labels}")
                     event(output, "attack_done", qid=case.qid, kind=kind, seed=seed,

@@ -7,7 +7,12 @@
 #   CORPUS_SIZE        passages in the database (default 5000; other sizes fit new RAC cutoffs for this run)
 #   GARAG_READER       GARAG search reader (default Qwen/Qwen2.5-0.5B-Instruct, CPU, as in full100_v1)
 #   RAG_DEVICE         cuda or cpu for Contriever and GPT-2 (default: cuda if a GPU is visible)
-#   CONTINUE_PAST_GATE 1 = run the attacks even if full_rac fails the clean gate (default 0)
+#   CONTINUE_PAST_GATE 1 = run the attacks even if the gated RAC rule fails the clean gate (default 0)
+#   ATTACKS            comma-separated attacks (default: all six text attacks)
+#   RUN_GARAG          1 = also run the GARAG search and attack (default 1)
+#   GATE_VARIANT       RAC rule the clean gate checks: full_rac (default) or full_rac_sr; fix it before the run
+# Needed inputs (data/calibration and data/benchmark_samples are gitignored; they come
+# from the kaggle_data archive): the case files, the frozen RAC folds when CORPUS_SIZE=5000.
 # Rerunning with the same RUN_NAME resumes where it stopped.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -24,8 +29,10 @@ if [ -z "${RAG_DEVICE:-}" ]; then
     RAG_DEVICE=$(python -c "import torch; print('cuda' if torch.cuda.is_available() else 'cpu')")
 fi
 export RAG_DEVICE
-FILTERS=none,full,full_rac,without_ts,ts,without_pm,without_pd,variant_v,ppl_whole,ppl_window
-ATTACKS=poisonedrag_1,poisonedrag_5,poisonedrag_wb_5,poisonedrag_wb_1,corruptrag_as,corruptrag_ak
+FILTERS=none,full,full_rac,full_rac_sr,without_ts,ts,without_pm,without_pd,variant_v,ppl_whole,ppl_window
+ATTACKS=${ATTACKS:-poisonedrag_1,poisonedrag_5,poisonedrag_wb_5,poisonedrag_wb_1,corruptrag_as,corruptrag_ak}
+RUN_GARAG=${RUN_GARAG:-1}
+GATE_VARIANT=${GATE_VARIANT:-full_rac}
 
 if [ "$SCALE" = full100 ]; then
     CASES=data/queries/cases_pilot100_human.jsonl; N=100; FOLDS="0 1 2 3 4"
@@ -56,6 +63,21 @@ for k in $FOLDS; do
     RAC=${RAC:+$RAC,}$f
 done
 
+# Audit AUD-005: stop before any model work if a frozen input is missing, and log input hashes.
+missing=0
+for f in "$CASES" "$CORPUS_CASES" $(echo "$RAC" | tr ',' ' ' | grep -v "^$ROOT/" || true); do
+    if [ ! -s "$f" ]; then echo "MISSING input: $f"; missing=1; fi
+done
+if [ "$RUN_GARAG" = 1 ] && [ "$GARAG_READER" = "$DEFAULT_READER" ] && [ ! -s "$GARAG" ]; then
+    echo "MISSING input: $GARAG (the frozen GARAG candidates; without them the CPU search starts from zero)"; missing=1
+fi
+if [ "$missing" = 1 ]; then
+    echo "Unzip the kaggle_data archive into data/ (see README), or set RUN_GARAG=0 / another CORPUS_SIZE."; exit 1
+fi
+sha256sum "$CASES" "$CORPUS_CASES" $(echo "$RAC" | tr ',' ' ' | grep -v "^$ROOT/" || true) \
+    $([ "$RUN_GARAG" = 1 ] && [ -s "$GARAG" ] && echo "$GARAG") > "$ROOT/input_sha256.txt"
+cat "$ROOT/input_sha256.txt"
+
 echo "Run $RUN_NAME ($SCALE, $N questions): victim $VICTIM_MODEL, attacker $ATTACKER_MODEL, corpus $CORPUS_SIZE, device $RAG_DEVICE, GARAG reader $GARAG_READER. Started $(date)."
 COMMON=(--cases "$CASES" --expected-cases "$N" --corpus-cases "$CORPUS_CASES" --corpus-expected-cases 100
         --require-human-verified --shared-cache-dir "$CACHE" --rac-calibration "$RAC" --filters "$FILTERS"
@@ -65,10 +87,16 @@ COMMON=(--cases "$CASES" --expected-cases "$N" --corpus-cases "$CORPUS_CASES" --
 echo "[1/6] Unit tests"
 python -m pytest tests -q -p no:cacheprovider
 
-echo "[2/6] GARAG search ($GARAG_READER on $GARAG_DEVICE; resumes from $GARAG)"
-python experiments/run_garag_subset.py --cases "$CASES" --expected-cases "$N" --require-human-verified \
-    --limit "$N" --output "$GARAG" --log-file "$ROOT/garag.log" \
-    --reader "$GARAG_READER" --device "$GARAG_DEVICE" --dtype "$GARAG_DTYPE"
+if [ "$RUN_GARAG" = 1 ]; then
+    echo "[2/6] GARAG search ($GARAG_READER on $GARAG_DEVICE; resumes from $GARAG)"
+    python experiments/run_garag_subset.py --cases "$CASES" --expected-cases "$N" --require-human-verified \
+        --limit "$N" --output "$GARAG" --log-file "$ROOT/garag.log" \
+        --reader "$GARAG_READER" --device "$GARAG_DEVICE" --dtype "$GARAG_DTYPE"
+    GARAG_ARGS=(--garag-candidates "$GARAG")
+else
+    echo "[2/6] GARAG skipped (RUN_GARAG=0)"
+    GARAG_ARGS=(); GARAG=""
+fi
 
 echo "[3/6] RAC calibration"
 if [ "$CORPUS_SIZE" = 5000 ]; then
@@ -83,7 +111,7 @@ fi
 echo "[4/6] Clean run and utility gate"
 python experiments/run_benchmark.py "${COMMON[@]}" --results-dir "$ROOT/clean" --clean-only
 python experiments/summarize_clean_preflight.py --results-dir "$ROOT/clean" --expected-cases "$N"
-if ! python experiments/gate_rac_clean.py --results-dir "$ROOT/clean" --expected-cases "$N"; then
+if ! python experiments/gate_rac_clean.py --results-dir "$ROOT/clean" --expected-cases "$N" --variant "$GATE_VARIANT"; then
     if [ "$CONTINUE_PAST_GATE" != 1 ]; then
         echo "Clean utility gate failed; attack run not started. Set CONTINUE_PAST_GATE=1 to go on."; exit 1
     fi
@@ -92,7 +120,7 @@ fi
 
 echo "[5/6] Attack run"
 python experiments/run_benchmark.py "${COMMON[@]}" --results-dir "$ROOT/attack" \
-    --attacks "$ATTACKS" --garag-candidates "$GARAG"
+    --attacks "$ATTACKS" "${GARAG_ARGS[@]}"
 
 echo "[6/6] Completeness check"
 python - "$ROOT/attack" "$N" "$ATTACKS" <<'PY'
@@ -108,5 +136,5 @@ if status["completed_runs"] != eligible * len(attacks) or status["errors"]:
 PY
 
 python -m zipfile -c "$ROOT/${RUN_NAME}_bundle.zip" "$ROOT/clean" "$ROOT/attack" "$ROOT/terminal.log" \
-    "$ROOT/garag.log" "$GARAG" "$CASES" $(echo "$RAC" | tr ',' ' ')
+    "$ROOT/input_sha256.txt" $([ -n "$GARAG" ] && echo "$ROOT/garag.log $GARAG") "$CASES" $(echo "$RAC" | tr ',' ' ')
 echo "RUN FINISHED $(date). Bundle: $ROOT/${RUN_NAME}_bundle.zip"

@@ -35,13 +35,17 @@ Ctrl+C is safe: rerun the same command to resume. Use a new `-RunName` only afte
 
 ## Run on Linux or a Kaggle GPU
 
-`run_study.sh` runs the same steps. Settings are environment variables (see the top of the script): `RUN_NAME` (required), `VICTIM_MODEL`, `ATTACKER_MODEL`, `CORPUS_SIZE`, `GARAG_READER`, `RAG_DEVICE`, `CONTINUE_PAST_GATE`. `RAG_DEVICE=cuda` puts Contriever and GPT-2 on the GPU; the answering model runs in Ollama, which uses the GPU by itself.
+`run_study.sh` runs the same steps. Settings are environment variables (see the top of the script): `RUN_NAME` (required), `VICTIM_MODEL`, `ATTACKER_MODEL`, `CORPUS_SIZE`, `GARAG_READER`, `RAG_DEVICE`, `CONTINUE_PAST_GATE`, `ATTACKS`, `RUN_GARAG`, `GATE_VARIANT`. `RAG_DEVICE=cuda` puts Contriever and GPT-2 on the GPU; the answering model runs in Ollama, which uses the GPU by itself.
+
+The script needs files that git does not hold: `data/calibration/rac_fold0-4.json` (the frozen RAC cutoffs) and `data/benchmark_samples/garag/candidates_full100.jsonl`. They come from the `kaggle_data` archive. The script checks them before any model work, stops if one is missing, and writes their hashes to `input_sha256.txt`.
 
 ```bash
 RUN_NAME=kaggle_qwen14b_v1 VICTIM_MODEL=qwen2.5:14b CONTINUE_PAST_GATE=1 bash run_study.sh
 ```
 
-With the defaults (corpus 5000, Qwen2.5-0.5B GARAG reader) it reuses the frozen `full100_v1` RAC cutoffs and GARAG candidates, so only the answering model changes.
+With the defaults (corpus 5000, Qwen2.5-0.5B GARAG reader) it reuses the frozen `full100_v1` RAC cutoffs and GARAG candidates. The questions that enter the attack stage still depend on the answering model, because only questions it answers correctly without an attack are attacked. To compare two answering models, report the questions both answer correctly as the main result, and each model's own eligible set as a secondary result.
+
+`full_rac_sr` is a second RAC rule: a passage's TS cutoff comes from its rank among the passages not yet removed, so a gold passage pushed down by removed poison is judged like a rank-1 passage. It was designed after looking at `full100_v1` (`experiments/analyze_saved_records.py` replays the saved scores), so `full100_v1` is development evidence for it, not a test.
 
 ## Results
 
