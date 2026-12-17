@@ -1,0 +1,31 @@
+{
+  // Opens with the folder (lab PC). Read-only views: the scheduled watchdog runs the queue,
+  // so these tasks never start a run themselves.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Lab: status (every 60 s)",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+               "while ($true) { Clear-Host; & .\\lab\\status.ps1; Start-Sleep -Seconds 60 }"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "group": "lab" },
+      "runOptions": { "runOn": "folderOpen" }
+    },
+    {
+      "label": "Lab: queue log (live)",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-Command",
+               "New-Item -ItemType Directory -Force lab\\logs | Out-Null; if (-not (Test-Path lab\\logs\\queue.log)) { New-Item lab\\logs\\queue.log | Out-Null }; Get-Content lab\\logs\\queue.log -Tail 30 -Wait"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "group": "lab" },
+      "runOptions": { "runOn": "folderOpen" }
+    }
+  ]
+}

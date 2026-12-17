@@ -66,3 +66,47 @@ def test_fallback_uses_rank_sixteen_bucket(tmp_path):
     assert decisions[15]["rank"] == 16
     assert decisions[15]["fallback"] is True
     assert decisions[15]["ts_threshold_used"] == pytest.approx(1.0)
+
+
+def test_survivor_rank_judges_gold_against_rank_one_after_poison_removed(tmp_path):
+    calibration = artifact(tmp_path)  # cutoffs x2: ranks 1-3 1.8, 4-5 1.6, 6-10 1.4
+    docs = ["p1", "p2", "p3", "p4", "p5", "gold", "d7"]
+    texts = {d: "ordinary passage text" for d in docs}
+    similarities = {**{f"p{i}": 1.9 for i in range(1, 6)}, "gold": 1.5, "d7": 1.0}
+    thresholds = Thresholds(-10, 10, 10, 0.1)
+    kept, _ = filter_ranked(docs, texts, similarities, thresholds, lambda _: 1.0,
+                            variant="full_rac", rank_calibration=calibration, query_norm=2.0)
+    assert kept == ["d7"]  # rank-6 cutoff 1.4 removes the gold
+    kept, decisions = filter_ranked(docs, texts, similarities, thresholds, lambda _: 1.0,
+                                    variant="full_rac_sr", rank_calibration=calibration,
+                                    query_norm=2.0)
+    assert kept == ["gold", "d7"]
+    assert decisions[5]["ts_threshold_used"] == pytest.approx(1.8)
+    assert decisions[6]["ts_threshold_used"] == pytest.approx(1.8)  # survivor rank 2
+
+
+def test_saved_record_replay_matches_rules():
+    from experiments.analyze_saved_records import replay
+    row = lambda doc, rank, ts, cut, reasons: {"doc_id": doc, "rank": rank, "scores": {"ts": ts},
+                                               "ts_threshold_used": cut, "reasons": reasons}
+    decisions = [row("adv_1", 1, 2.0, 1.8, ["ts"]), row("adv_2", 4, 1.7, 1.6, ["ts", "pm"]),
+                 row("gold", 6, 1.5, 1.4, ["ts"]), row("d11", 11, 1.0, 1.2, [])]
+    assert replay(decisions, "rac") == ["d11"]
+    assert replay(decisions, "rac_sr") == ["gold", "d11"]
+    assert replay(decisions, "ts_only_sr") == ["adv_2", "gold", "d11"]
+
+
+def test_batched_rank_fit_equals_one_question_at_a_time():
+    import numpy as np
+    from experiments.fit_retrieval_calibration import fit_rank_scores
+    from src.defense.raguard import percentile
+    rng = np.random.default_rng(1)
+    passages = rng.normal(size=(500, 8)).astype(np.float32)
+    questions = rng.normal(size=(70, 8)).astype(np.float32)  # more than one 64-question block
+    pools = {g: [] for g in RANK_GROUPS}
+    for q in questions:
+        top = np.sort((passages @ q) / float(np.linalg.norm(q)))[-30:][::-1]
+        for lo, hi in RANK_GROUPS:
+            pools[lo, hi].extend(float(x) for x in top[lo - 1:hi])
+    fitted = [g["threshold"] for g in fit_rank_scores(questions, passages, 0.025)]
+    assert np.allclose(fitted, [percentile(pools[g], 0.975) for g in RANK_GROUPS], atol=1e-5)

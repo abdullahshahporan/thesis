@@ -21,6 +21,10 @@ QUEUE = ROOT / "data/queries/review_candidates_500.jsonl"
 REVIEW = ROOT / "data/queries/review_candidates_500.csv"
 OUT = ROOT / "data/queries/cases_pilot100_human.jsonl"
 AUDIT = ROOT / "data/queries/review_validation.json"
+if len(sys.argv) == 3:  # a later queue: <queue.jsonl> <frozen cases.jsonl>
+    QUEUE = ROOT / sys.argv[1]
+    REVIEW, OUT = QUEUE.with_suffix(".csv"), ROOT / sys.argv[2]
+    AUDIT = QUEUE.with_name(QUEUE.stem + "_validation.json")
 
 
 def main():
@@ -28,8 +32,8 @@ def main():
                 if line.strip()]
     with REVIEW.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    if len(original) != 500 or len(rows) != len(original):
-        raise ValueError("review CSV must retain all 500 original rows")
+    if len(rows) != len(original):
+        raise ValueError(f"review CSV must retain all {len(original)} original rows")
     cfg = Config()
     folder = beir_folder(str(ROOT / "data"),
                          cfg.beir_url_template)

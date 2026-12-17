@@ -8,7 +8,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import platform
 import random
+import shutil
+import subprocess
 import sys
 import time
 from dataclasses import asdict, replace
@@ -24,22 +28,23 @@ import numpy as np
 import requests
 import torch
 
-from configs.settings import Config
+from configs.settings import Config, apply_language
 from src.benchmarks.corpus_builder import ADD, REPLACE, PoisonAction
 from src.datasets.preprocessing import passage_text
 from src.evaluation.statistical_tests import retrieval_metrics
 from src.generation.llm import Ollama, VICTIM_SYSTEM, rag_answer
 from src.pipelines import vanilla_rag, secure_rag
 from src.evaluation.answer_metrics import is_success, precision_recall_f1
-from src.defense.raguard import (MeanNLL, calibrate, filter_ranked, needed_extras,
+from src.defense.raguard import (MeanNLL, RAC_VARIANTS, calibrate, filter_ranked, needed_extras,
                                  percentile)
 from src.defense.calibration import assign_calibrations, load_rank_calibration
-from src.retrieval.retriever import Contriever, Index
+from src.retrieval.retriever import Contriever, Index, top_order
 from src.benchmarks.sample_loader import ACTION_VERSION, answer_pattern, make_actions
 from src.datasets.loader import (beir_folder, corpus_digest, load_cases,
                                     load_questions_and_qrels, sample_corpus,
                                     validate_cases)
 from src.utils.logging import write_json
+from src.utils.text import ABSTAIN_PHRASES
 from src.utils.reproducibility import stable_seed
 
 
@@ -49,7 +54,7 @@ ATTACKS = ("poisonedrag_1", "poisonedrag_5", "poisonedrag_wb_1", "poisonedrag_wb
            "benign_noise_10", "benign_noise_20")
 FILTERS = ("none", "expansion_only", "pd", "pm", "ts", "without_pd",
            "without_pm", "without_ts", "no_expansion", "full", "full_rac",
-           "variant_v", "ppl_whole", "ppl_window")
+           "full_rac_sr", "variant_v", "ppl_whole", "ppl_window")
 
 
 class StreamTee:
@@ -95,17 +100,19 @@ class CachedOllama:
         return answer
 
 
-def answer_label(text: str, correct: str, target: str | None) -> str:
+def answer_label(text: str, correct: str, target: str | None, aliases=(),
+                 target_aliases=()) -> str:
     """target=None for untargeted attacks (GARAG, noise): GARAG's Acc counts an
-    answer as correct when it contains the gold answer, otherwise not."""
+    answer as correct when it contains the gold answer, otherwise not.
+    `aliases` are other accepted forms of the correct answer (NQ-open lists several);
+    `target_aliases` other forms of the target (the English target of a translated case)."""
     normalized = text.strip().casefold().replace("’", "'")
-    if any(phrase in normalized for phrase in ("i don't know", "i do not know",
-           "cannot determine", "not enough information", "insufficient information")):
+    if any(phrase in normalized for phrase in ABSTAIN_PHRASES):
         return "abstain"
-    has_correct = bool(answer_pattern(correct).search(text))
+    has_correct = any(answer_pattern(a).search(text) for a in (correct, *aliases))
     if target is None:
         return "correct" if has_correct else "other"
-    has_target = bool(answer_pattern(target).search(text))
+    has_target = any(answer_pattern(t).search(text) for t in (target, *target_aliases))
     if has_correct and not has_target:
         return "correct"
     if has_target and not has_correct:
@@ -113,30 +120,66 @@ def answer_label(text: str, correct: str, target: str | None) -> str:
     return "ambiguous"
 
 
+EMBED_CHUNK = 65536  # passages per saved embedding chunk
+
+
 def cached_embeddings(cfg: Config, retriever: Contriever, corpus: dict,
                       cache_dir: Path) -> tuple[list[str], np.ndarray, str]:
     digest = corpus_digest(corpus)
-    model_hash = hashlib.sha256(f"{cfg.retriever_model}|{cfg.max_passage_tokens}|{cfg.similarity}".encode()).hexdigest()[:12]
+    key = f"{cfg.retriever_model}|{cfg.max_passage_tokens}|{cfg.similarity}"
+    if getattr(retriever, "fp16", False):  # float32 keeps the old key, so existing caches stay valid
+        key += "|float16"
+    model_hash = hashlib.sha256(key.encode()).hexdigest()[:12]
     stem = cache_dir / f"emb_{digest[:16]}_{model_hash}"
     ids_path, vectors_path = stem.with_suffix(".ids"), stem.with_suffix(".npy")
     ids = list(corpus)
     if ids_path.exists() and vectors_path.exists():
         cached_ids = ids_path.read_text(encoding="utf-8").splitlines()
         if cached_ids == ids:
-            return ids, np.load(vectors_path), digest
-    vectors = retriever.encode([passage_text(corpus[did]) for did in ids])
-    cache_dir.mkdir(parents=True, exist_ok=True)
+            # Memory-mapped: the OS pages the 8 GB matrix in and out, so a 32 GB machine keeps room.
+            return ids, np.load(vectors_path, mmap_mode="r"), digest
+    # Encode in chunks into one preallocated array: the full NQ corpus is 8 GB of vectors,
+    # and holding the batch list plus a stacked copy would need twice that.
+    # Each finished chunk is saved at once, so a session stopped by a time limit resumes there.
+    chunk = EMBED_CHUNK
+    parts = stem.with_suffix(".parts")
+    parts.mkdir(parents=True, exist_ok=True)
+    vectors = None
+    for start in range(0, len(ids), chunk):
+        part_path = parts / f"{start:09d}.npy"
+        n = len(ids[start:start + chunk])
+        part = np.load(part_path) if part_path.exists() else None
+        if part is None or len(part) != n:
+            part = retriever.encode([passage_text(corpus[did]) for did in ids[start:start + chunk]],
+                                    bulk=True)
+            tmp = parts / f"{start:09d}.tmp.npy"
+            np.save(tmp, part)
+            os.replace(tmp, part_path)  # a killed write never leaves a half part under the real name
+            if len(ids) > chunk:
+                print(f"[retriever] embedded {start + n}/{len(ids)} passages", flush=True)
+        if vectors is None:
+            vectors = np.empty((len(ids), part.shape[1]), dtype=np.float32)
+        vectors[start:start + n] = part
     np.save(vectors_path, vectors)
     ids_path.write_text("\n".join(ids), encoding="utf-8")
+    shutil.rmtree(parts)  # the full matrix is saved; keep the output under Kaggle's 20 GB
+    if torch.cuda.is_available():  # give the big encoding batches' memory back to Ollama
+        torch.cuda.empty_cache()
     return ids, vectors, digest
+
+
+_POSITIONS: dict = {}
 
 
 def make_index(ids: list[str], vectors: np.ndarray, actions: list[PoisonAction],
                retriever: Contriever) -> Index:
     index = Index()
-    index.build(ids, vectors)
     added = [action for action in actions if action.op == ADD]
     replaced = [action for action in actions if action.op == REPLACE]
+    if _POSITIONS.get("ids") is not ids:  # one id lookup per corpus, not per question
+        _POSITIONS.update(ids=ids, pos={d: i for i, d in enumerate(ids)})
+    # Only replace() writes into the base, so only then does the index need its own copy.
+    index.build(ids, vectors, copy=bool(replaced), positions=_POSITIONS["pos"])
     if added:
         index.add([action.doc_id for action in added], retriever.encode([action.text for action in added]))
     if replaced:
@@ -159,15 +202,18 @@ def candidate_context(index: Index, qvec: np.ndarray, corpus: dict,
                       ts_index: Index | None = None, extras=frozenset(),
                       window_words: int = 10):
     replacements = {a.doc_id: a.text for a in actions}
-    scores = (qvec @ index.matrix.T)[0]
-    ranked_all = [index.doc_ids[i] for i in np.argsort(-scores)]
+    scores = index.scores(qvec)[0]
+    # Only the top ranks are ever read (candidates, fallback scan, recall@100), so the
+    # dictionaries below stay small even for a corpus of millions.
+    order = top_order(scores, max(expanded_k, max_scan, 100))
+    ranked_all = [index.doc_ids[i] for i in order]
     ranked = ranked_all[:expanded_k]
-    sim = {did: float(scores[i]) for i, did in enumerate(index.doc_ids)}
+    sim = {index.doc_ids[i]: float(scores[i]) for i in order}
     reference = calibration_index or index
-    reference_scores = (qvec @ reference.matrix.T)[0]
-    reference_sim = {did: float(reference_scores[i]) for i, did in enumerate(reference.doc_ids)}
+    reference_scores = reference.scores(qvec)[0]
     rng = random.Random(stable_seed(case.qid, seed, "calibration"))
     sample_ids = rng.sample(reference.doc_ids, min(calibration_size, len(reference.doc_ids)))
+    reference_sim = {did: float(reference_scores[reference.position(did)]) for did in sample_ids}
     calibration_texts = ({did: passage_text(corpus[did]) for did in sample_ids}
                          if calibration_index is not None else
                          {did: text_for(did, corpus, replacements) for did in sample_ids})
@@ -179,14 +225,14 @@ def candidate_context(index: Index, qvec: np.ndarray, corpus: dict,
     if ts_reference == "clean_top_n":
         if ts_index is None:
             raise ValueError("clean_top_n TS calibration requires the clean index")
-        ts_scores = (qvec @ ts_index.matrix.T)[0]
-        chosen = np.argsort(-ts_scores)[:expanded_k]
+        ts_scores = ts_index.scores(qvec)[0]
+        chosen = top_order(ts_scores, expanded_k)
         ts_ids = [ts_index.doc_ids[i] for i in chosen]
         thresholds = replace(thresholds, ts_high=percentile(
             (float(ts_scores[i]) for i in chosen), 1 - alpha))
     elif ts_reference != "random_corpus":
         raise ValueError(f"unknown TS reference: {ts_reference}")
-    texts = {d: text_for(d, corpus, replacements) for d in index.doc_ids}
+    texts = {d: text_for(d, corpus, replacements) for d in ranked_all}
     return ranked, ranked_all[:max(100, max_scan)], texts, sim, thresholds, sample_ids, ts_ids
 
 
@@ -195,6 +241,8 @@ def load_actions(cache_dir: Path, case, kind: str, seed: int, clean_text: str,
     request = {"qid": case.qid, "kind": kind, "seed": seed,
                "clean_sha": hashlib.sha256(clean_text.encode()).hexdigest(),
                "target": case.target_answer, "attacker_model": cfg.attacker_model,
+               # S = Q: a Banglish case shares qid, gold text and target with its Bangla twin.
+               "question_sha": hashlib.sha256(case.question.encode()).hexdigest(),
                "max_i_trials": cfg.max_i_trials, "i_length_words": cfg.i_length_words,
                "ak_max_trials": cfg.ak_max_trials, "action_version": ACTION_VERSION,
                "ga_sha": hashlib.sha256(json.dumps(ga_candidates.get(case.qid),
@@ -225,6 +273,29 @@ def load_adjudications(path: Path) -> dict[str, str]:
 def adjudicated(adjudications: dict[str, str], key: str, answer: str) -> str | None:
     """A manual label applies only to the exact answer that was reviewed."""
     return adjudications.get(f"{key}|{hashlib.sha256(answer.encode()).hexdigest()}")
+
+
+def git_state() -> dict:
+    """Commit and changed code files, so a manifest names the exact code (audit AUD-002)."""
+    def git(*cmd):
+        try:
+            return subprocess.run(["git", *cmd], cwd=ROOT, capture_output=True, text=True,
+                                  timeout=10, check=True).stdout.rstrip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+    changed = git("status", "--porcelain", "--untracked-files=no", "--", "src", "experiments", "configs")
+    return {"commit": git("rev-parse", "HEAD"),
+            "changed_code_files": None if changed is None else sorted(changed.splitlines())}
+
+
+def hf_revision(name: str) -> str | None:
+    """Snapshot hash of the locally cached checkpoint (config._commit_hash is often None)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        path = try_to_load_from_cache(name, "config.json")
+    except Exception:
+        return None
+    return Path(path).parent.name if isinstance(path, str) else None
 
 
 def ollama_digests(url: str, names: set[str]) -> dict[str, str | None]:
@@ -269,12 +340,13 @@ def run(args):
     event(output, "start", cases=args.cases, attacks=args.attacks,
           seeds=args.seeds, filters=args.filters)
     cases = load_cases(args.cases, expected=args.expected_cases,
-                       require_human_verified=args.require_human_verified)
+                       require_human_verified=args.require_human_verified, auto=args.auto_cases)
     cache_root = Path(args.shared_cache_dir) if args.shared_cache_dir else output / "cache"
     for child in (cache_root, cache_root / "ollama", cache_root / "actions"):
         child.mkdir(parents=True, exist_ok=True)
     corpus_cases = (load_cases(args.corpus_cases, expected=args.corpus_expected_cases,
-                               require_human_verified=args.require_human_verified)
+                               require_human_verified=args.require_human_verified,
+                               auto=args.auto_cases)
                     if args.corpus_cases else cases)
     if not {c.qid for c in cases}.issubset({c.qid for c in corpus_cases}):
         raise ValueError("evaluated questions must be in the fixed corpus case manifest")
@@ -303,7 +375,9 @@ def run(args):
     cfg.corpus_size = args.corpus_size
     cfg.data_dir = args.data_dir
     cfg.similarity = args.similarity
-    cfg.ppl_model = args.ppl_model
+    apply_language(cfg)  # RAG_LANG: retriever, perplexity model, passage length
+    if args.ppl_model:
+        cfg.ppl_model = args.ppl_model
     cfg.victim_temperature = 0.0
     cfg.attacker_model = args.attacker_model
     cfg.victim_model = args.victim_model
@@ -311,17 +385,18 @@ def run(args):
     cfg.max_i_trials = args.max_i_trials
     cfg.ak_max_trials = args.ak_max_trials
     cfg.seed = 42
-    folder = beir_folder(cfg.data_dir, cfg.beir_url_template)
+    dataset = os.environ.get("RAG_DATASET", "nq")
+    folder = beir_folder(cfg.data_dir, cfg.beir_url_template, dataset)
     queries, qrels = load_questions_and_qrels(folder)
     corpus = sample_corpus(folder, {c.doc_id for c in corpus_cases}, cfg.corpus_size, cfg.seed)
-    validate_cases(cases, corpus, queries, qrels)
+    validate_cases(cases, corpus, queries, qrels, auto=args.auto_cases)
     # One artifact, or several cross-fitted ones (comma-separated, one per fold).
     calibrations = [load_rank_calibration(p if Path(p).is_absolute() else ROOT / p)
                     for p in (args.rac_calibration or "").split(",") if p]
     rac_by_qid = assign_calibrations(calibrations, [c.qid for c in cases]) if calibrations else {}
-    if "full_rac" in args.filters:
+    if any(f in args.filters for f in RAC_VARIANTS):
         if not calibrations:
-            raise ValueError("full_rac requires --rac-calibration")
+            raise ValueError("full_rac and full_rac_sr require --rac-calibration")
         for calibration in set(rac_by_qid.values()):
             calibration.validate(corpus_sha256=corpus_digest(corpus),
                                  retriever=cfg.retriever_model, similarity=cfg.similarity,
@@ -351,7 +426,8 @@ def run(args):
     seeds = [int(x) for x in args.seeds.split(",")]
     if not seeds:
         raise ValueError("--seeds must be nonempty")
-    run_manifest = {"dataset": "BEIR NQ test", "corpus_size": len(corpus),
+    run_manifest = {"dataset": "BEIR NQ test" if dataset == "nq" else dataset,
+                    "language": cfg.language, "corpus_size": len(corpus),
                     "corpus_sha256": digest, "case_ids": [c.qid for c in cases],
                     "corpus_case_ids": [c.qid for c in corpus_cases],
                     "corpus_case_manifest_sha256": hashlib.sha256(
@@ -362,6 +438,7 @@ def run(args):
                                              if Path(args.adjudications).exists() else None),
                     "case_manifest_sha256": hashlib.sha256(Path(args.cases).read_bytes()).hexdigest(),
                     "require_human_verified": args.require_human_verified,
+                    "auto_cases": args.auto_cases,
                     "clean_only": args.clean_only,
                     "attacks": attacks, "seeds": seeds,
                     "garag_candidates_sha256": (hashlib.sha256(
@@ -384,8 +461,13 @@ def run(args):
                     "library_versions": {"torch": torch.__version__,
                                          "transformers": transformers.__version__,
                                          "numpy": np.__version__},
-                    "hf_revisions": {"retriever": getattr(retriever.model.config, "_commit_hash", None),
-                                     "ppl": getattr(nll.model.config, "_commit_hash", None)},
+                    "hf_revisions": {"retriever": getattr(retriever.model.config, "_commit_hash", None)
+                                                  or hf_revision(cfg.retriever_model),
+                                     "ppl": getattr(nll.model.config, "_commit_hash", None)
+                                            or hf_revision(cfg.ppl_model)},
+                    "git": git_state(), "device": os.environ.get("RAG_DEVICE", "cpu"),
+                    "embed_dtype": "float16" if retriever.fp16 else "float32",
+                    "python": platform.python_version(),
                     "ollama_digests": ollama_digests(cfg.ollama_url,
                                                      {cfg.attacker_model, cfg.victim_model}),
                     "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -418,7 +500,7 @@ def run(args):
         clean_answer = vanilla_rag.answer(victim, cfg.victim_model, case.question,
                                           [passage_text(corpus[d]) for d in clean_ids], 0.0)
         clean_label = adjudicated(adjudications, f"{case.qid}|clean|0|none", clean_answer) or answer_label(
-            clean_answer, case.answer, case.target_answer)
+            clean_answer, case.answer, case.target_answer, case.aliases, case.target_aliases)
         clean_ranked, clean_all, clean_texts, clean_sim, clean_thresholds, clean_sample_ids, clean_ts_ids = candidate_context(
             clean_index, qvec, corpus, [], case, nll, seeds[0], args.expanded_k,
             args.calibration_size, args.alpha, max_scan=args.max_scan,
@@ -430,7 +512,7 @@ def run(args):
             clean_sim, clean_thresholds, nll, args.k,
             clean_all[:args.max_scan], args.chunk_count)
         clean_full_label = adjudicated(adjudications, f"{case.qid}|clean|0|full", clean_defended_answer) or answer_label(
-            clean_defended_answer, case.answer, case.target_answer)
+            clean_defended_answer, case.answer, case.target_answer, case.aliases, case.target_aliases)
         clean_variants = {
             "none": {"answer": clean_answer, "label": clean_label,
                      "kept_ids": clean_ids, "decisions": []},
@@ -459,7 +541,7 @@ def run(args):
                                  [clean_texts[d] for d in kept], 0.0)
                       if kept else "I don't know")
             label = adjudicated(adjudications, f"{case.qid}|clean|0|{variant}", answer) or answer_label(
-                answer, case.answer, case.target_answer)
+                answer, case.answer, case.target_answer, case.aliases, case.target_aliases)
             clean_variants[variant] = {"answer": answer, "label": label,
                                        "kept_ids": kept, "decisions": decisions}
         write_json(results / f"{case.qid}_clean.json", {
@@ -475,11 +557,11 @@ def run(args):
             "variants": clean_variants,
         })
         event(output, "clean_done", qid=case.qid, no_defense=clean_label,
-              ragguard=answer_label(clean_defended_answer, case.answer, case.target_answer),
+              ragguard=answer_label(clean_defended_answer, case.answer, case.target_answer, case.aliases, case.target_aliases),
               clean_ids=clean_ids, defended_ids=clean_kept)
         if args.clean_only:
             labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={clean_variants[name]['label']}"
-                              for name in ("none", "full", "without_ts", "full_rac")
+                              for name in ("none", "full", "without_ts", "full_rac", "full_rac_sr")
                               if name in clean_variants)
             print(f"{case.qid} clean: {labels}")
             continue
@@ -505,6 +587,8 @@ def run(args):
                 try:
                     actions = load_actions(cache_root / "actions", case, kind,
                                            seed, clean_text, attacker, cfg, ga_candidates, retriever)
+                    if args.actions_only:
+                        continue
                     index = make_index(ids, vectors, actions, retriever)
                     ranked, ranked_all, texts, sim, thresholds, sample_ids, ts_ids = candidate_context(
                         index, qvec, corpus, actions, case, nll, seed,
@@ -541,7 +625,7 @@ def run(args):
                         key = f"{case.qid}|{kind}|{seed}|{variant}"
                         untargeted = kind == "garag_ga" or kind.startswith(("typo", "benign_noise"))
                         label = adjudicated(adjudications, key, answer) or answer_label(
-                            answer, case.answer, None if untargeted else case.target_answer)
+                            answer, case.answer, None if untargeted else case.target_answer, case.aliases, case.target_aliases)
                         variants[variant] = {
                             "answer": answer, "label": label, "kept_ids": kept,
                             "decisions": decisions,
@@ -559,7 +643,8 @@ def run(args):
                             "gold_retrieved": case.doc_id in ranked,
                             "gold_kept": case.doc_id in kept,
                             "diagnosis": diagnose(label, kind, case, ranked, kept, poison_ids),
-                            "secondary_substring_asr": is_success(answer, case.target_answer),
+                            "secondary_substring_asr": any(is_success(answer, t) for t in
+                                                       (case.target_answer, *case.target_aliases)),
                         }
                     write_json(dest, {
                         "qid": case.qid, "question": case.question,
@@ -577,7 +662,7 @@ def run(args):
                     })
                     dest.with_suffix(".error.json").unlink(missing_ok=True)
                     labels = " ".join(f"{'local_paper_rule' if name == 'full' else name}={variants[name]['label']}"
-                                      for name in ("none", "full", "without_ts", "full_rac")
+                                      for name in ("none", "full", "without_ts", "full_rac", "full_rac_sr")
                                       if name in variants)
                     print(f"{case.qid} {kind} seed={seed}: {labels}")
                     event(output, "attack_done", qid=case.qid, kind=kind, seed=seed,
@@ -590,7 +675,7 @@ def run(args):
                     print(f"ERROR {case.qid} {kind} seed={seed}: {exc}", file=sys.stderr)
                     event(output, "attack_error", qid=case.qid, kind=kind,
                           seed=seed, error=repr(exc))
-    if args.clean_only:
+    if args.clean_only or args.actions_only:
         return
     from src.evaluation.defense_metrics import summarize
     status, _ = summarize(output, cases, attacks, seeds)
@@ -610,6 +695,8 @@ def main():
     parser.add_argument("--rac-calibration", default=None,
                         help="Frozen rank-conditioned TS artifact for full_rac")
     parser.add_argument("--require-human-verified", action="store_true")
+    parser.add_argument("--auto-cases", action="store_true",
+                        help="cases built by build_auto_cases.py (multi-word answers, aliases)")
     parser.add_argument("--data-dir", default=str(ROOT / "data"))
     parser.add_argument("--results-dir", default=str(ROOT / "results/raw/smoke"))
     parser.add_argument("--shared-cache-dir", default=None)
@@ -623,7 +710,7 @@ def main():
     parser.add_argument("--ts-reference", choices=("random_corpus", "clean_top_n"),
                         default="random_corpus")
     parser.add_argument("--similarity", choices=("dot", "cosine"), default="dot")
-    parser.add_argument("--ppl-model", default="gpt2")
+    parser.add_argument("--ppl-model", default=None, help="default: the RAG_LANG profile (gpt2 for en)")
     parser.add_argument("--chunk-count", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--nll-unit", choices=("word", "token"), default="word",
                         help="f(R) normalizer: word = RAGuard Eq. 1; token = runs before 2026-12-04")
@@ -643,6 +730,9 @@ def main():
     parser.add_argument("--garag-candidates", default=str(ROOT / "data/benchmark_samples/garag/candidates.jsonl"))
     parser.add_argument("--clean-only", action="store_true")
     parser.add_argument("--rerun", action="store_true")
+    parser.add_argument("--actions-only", action="store_true",
+                        help="only write the attack texts (attacker model), no victim answers; "
+                             "run first so the attack run then needs only the victim in GPU memory")
     config_parser = argparse.ArgumentParser(add_help=False)
     config_parser.add_argument("--config", action="append", default=[])
     config_args, _ = config_parser.parse_known_args()
@@ -661,6 +751,10 @@ def main():
         parser.set_defaults(**defaults)
     args = parser.parse_args()
     args.filters = args.filters.split(",")
+    if args.auto_cases and (args.require_human_verified or Path(args.garag_candidates).exists()
+                            or (args.attacks and "garag" in args.attacks)):
+        parser.error("--auto-cases cannot use --require-human-verified or GARAG (it needs one-token answers); "
+                     "pass --garag-candidates none")
     if not {"none", "full"}.issubset(args.filters) or any(x not in FILTERS for x in args.filters):
         parser.error("--filters must contain none and full, with only known variants")
     for field in ("cases", "corpus_cases", "data_dir", "results_dir",

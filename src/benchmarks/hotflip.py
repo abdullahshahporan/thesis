@@ -19,7 +19,7 @@ from src.retrieval.retriever import _mean_pool
 def hotflip_prefix(retriever, question: str, i_text: str, rng: random.Random,
                    num_iter: int = 30, num_cand: int = 100, max_len: int = 128) -> str:
     ids, _ = hotflip_ids(retriever, question, i_text, rng, num_iter, num_cand, max_len)
-    return retriever.tokenizer.decode(ids[0], skip_special_tokens=True,
+    return retriever.tokenizer.decode(ids[0].cpu(), skip_special_tokens=True,
                                       clean_up_tokenization_spaces=False)
 
 
@@ -29,6 +29,8 @@ def hotflip_ids(retriever, question: str, i_text: str, rng: random.Random,
     tok, model = retriever.tokenizer, retriever.model
     model.requires_grad_(False)  # only the input-embedding gradient is needed
     cosine = retriever.cfg.similarity == "cosine"
+    table = model.get_input_embeddings()
+    device = table.weight.device  # cpu locally, cuda with RAG_DEVICE=cuda
 
     def similarity(passage_emb, query_emb):
         if cosine:
@@ -37,18 +39,18 @@ def hotflip_ids(retriever, question: str, i_text: str, rng: random.Random,
 
     def embed(ids=None, inputs_embeds=None):
         size = (ids if ids is not None else inputs_embeds).shape[:2]
-        mask = torch.ones(size, dtype=torch.long)
+        mask = torch.ones(size, dtype=torch.long, device=device)
         out = model(input_ids=ids, inputs_embeds=inputs_embeds, attention_mask=mask)
         return _mean_pool(out.last_hidden_state, mask)
 
     with torch.no_grad():
-        query = tok(question, truncation=True, max_length=max_len, return_tensors="pt")
+        query = {k: v.to(device) for k, v in tok(question, truncation=True, max_length=max_len,
+                                                  return_tensors="pt").items()}
         query_emb = _mean_pool(model(**query).last_hidden_state, query["attention_mask"])
     s_ids = tok(question, truncation=True, max_length=max_len)["input_ids"]
     i_ids = tok(i_text, truncation=True, max_length=max_len)["input_ids"]
-    ids = torch.tensor([s_ids + i_ids])
+    ids = torch.tensor([s_ids + i_ids], device=device)
     start = ids.clone()
-    table = model.get_input_embeddings()
     for _ in range(num_iter):
         position = rng.randrange(len(s_ids))
         inputs = table(ids).detach().requires_grad_(True)

@@ -69,6 +69,10 @@ def main():
     parser.add_argument("--eligible-qids", default="",
                         help="JSON clean summary with no_defense_correct_qids")
     parser.add_argument("--require-human-verified", action="store_true")
+    # Defaults keep the local CPU run (Qwen2.5-0.5B, float32). On a GPU: --device cuda --dtype float16.
+    parser.add_argument("--reader", default="Qwen/Qwen2.5-0.5B-Instruct")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--dtype", default="float32", choices=("float32", "float16", "bfloat16"))
     args = parser.parse_args()
     if args.limit < 1 or args.n_iter < 0 or args.pop_size < 2 or args.n_parents < 1:
         parser.error("require limit>=1, n-iter>=0, pop-size>=2, and n-parents>=1")
@@ -122,7 +126,8 @@ def run(args):
                     row.get("eligible_source_sha256") != eligible_sha or
                     row.get("n_iter") != args.n_iter or
                     row.get("pop_size") != args.pop_size or
-                    row.get("n_parents") != args.n_parents):
+                    row.get("n_parents") != args.n_parents or
+                    row.get("reader_model") != args.reader):
                 raise ValueError("existing GARAG candidate file does not match these cases and search settings")
             done.add(row["qid"])
     if len(done) == args.limit:
@@ -133,9 +138,9 @@ def run(args):
     cfg.n_iter = args.n_iter
     cfg.pop_size = args.pop_size
     cfg.n_parents = args.n_parents
-    cfg.reader_name = "Qwen/Qwen2.5-0.5B-Instruct"
-    cfg.device = "cpu"
-    cfg.dtype = "float32"
+    cfg.reader_name = args.reader
+    cfg.device = args.device
+    cfg.dtype = args.dtype
     retriever = build_retriever(cfg)
     reader = Reader(cfg)
     for case in cases:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np
 
-from configs.settings import Config
+from configs.settings import Config, apply_language
 from src.datasets.loader import beir_folder, corpus_digest, load_cases, sample_corpus
 from src.defense.calibration import RANK_GROUPS
 from src.defense.raguard import percentile
@@ -25,14 +26,18 @@ from experiments.run_benchmark import cached_embeddings
 def fit_rank_scores(query_vectors: np.ndarray, passage_vectors: np.ndarray,
                     alpha: float) -> list[dict]:
     pools = {(lo, hi): [] for lo, hi in RANK_GROUPS}
-    for qvec in query_vectors:
-        norm = float(np.linalg.norm(qvec))
-        if not np.isfinite(norm) or norm <= 0:
-            raise ValueError("invalid development question embedding")
-        scores = (passage_vectors @ qvec) / norm
-        top = np.sort(scores)[-30:][::-1]
-        for lo, hi in RANK_GROUPS:
-            pools[lo, hi].extend(float(x) for x in top[lo - 1:hi])
+    # 64 questions per matrix product: one pass over a corpus of millions serves all of them.
+    for start in range(0, len(query_vectors), 64):
+        block = query_vectors[start:start + 64]
+        all_scores = passage_vectors @ block.T
+        for j, qvec in enumerate(block):
+            norm = float(np.linalg.norm(qvec))
+            if not np.isfinite(norm) or norm <= 0:
+                raise ValueError("invalid development question embedding")
+            scores = all_scores[:, j] / norm
+            top = np.sort(np.partition(scores, len(scores) - 30)[-30:])[::-1]
+            for lo, hi in RANK_GROUPS:
+                pools[lo, hi].extend(float(x) for x in top[lo - 1:hi])
     return [{"start": lo, "stop": hi, "threshold": percentile(pools[lo, hi], 1 - alpha),
              "sample_count": len(pools[lo, hi])} for lo, hi in RANK_GROUPS]
 
@@ -51,8 +56,13 @@ def main() -> None:
     parser.add_argument("--cache-dir", default=str(ROOT / "data/cache"))
     parser.add_argument("--output", required=True)
     parser.add_argument("--alpha", type=float, default=0.025)
+    parser.add_argument("--corpus-size", type=int, default=5000,
+                        help="must match run_benchmark.py --corpus-size")
+    parser.add_argument("--auto-cases", action="store_true",
+                        help="corpus cases come from build_auto_cases.py")
     args = parser.parse_args()
-    full = load_cases(args.corpus_cases, args.expected_corpus_cases, True)
+    full = load_cases(args.corpus_cases, args.expected_corpus_cases,
+                      not args.auto_cases, auto=args.auto_cases)
     if args.fold is not None:
         if not 0 <= args.fold < args.folds or len(full) % args.folds:
             parser.error("--fold must be in [0, folds) and folds must divide the case count")
@@ -71,10 +81,10 @@ def main() -> None:
             raise ValueError("development and holdout must be the frozen ordered partition")
         dev_sha = hashlib.sha256(Path(args.development_cases).read_bytes()).hexdigest()
         holdout_sha = hashlib.sha256(Path(args.holdout_cases).read_bytes()).hexdigest()
-    cfg = Config()
+    cfg = apply_language(Config())  # RAG_LANG picks the retriever
     cfg.similarity = "dot"
-    folder = beir_folder(args.data_dir, cfg.beir_url_template)
-    corpus = sample_corpus(folder, {c.doc_id for c in full}, 5000, 42)
+    folder = beir_folder(args.data_dir, cfg.beir_url_template, os.environ.get("RAG_DATASET", "nq"))
+    corpus = sample_corpus(folder, {c.doc_id for c in full}, args.corpus_size, 42)
     retriever = Contriever(cfg)
     ids, vectors, digest = cached_embeddings(cfg, retriever, corpus, Path(args.cache_dir))
     del ids

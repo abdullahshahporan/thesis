@@ -8,6 +8,7 @@ you point at when your supervisor asks "what exactly is yours and what is theirs
 """
 
 from __future__ import annotations
+import os
 from dataclasses import dataclass
 
 
@@ -84,6 +85,9 @@ class Config:
     provenance_churn_rate: float = 0.30   # fraction of clean docs legitimately edited
     provenance_churn_mean: float = 0.15   # mean edit fraction of a legitimate edit
 
+    # ---- Corpus language  # EXTENSION ----
+    language: str = "en"            # "en" | "bn"; set from RAG_LANG by apply_language()
+
     # ---- Reproducibility / IO ----
     seed: int = 42
     cache_dir: str = "cache"
@@ -94,3 +98,24 @@ class Config:
         if self.attack == "microedit":
             return f"{self.dataset}_microedit_{self.stealth}_k{self.top_k}"
         return f"{self.dataset}_poisonedrag_N{self.n_malicious_per_q}_k{self.top_k}"
+
+
+# Models per CORPUS language (RAG_LANG). The Banglish run searches the Bangla corpus,
+# so it uses "bn". contriever and GPT-2 are English-only; mContriever was trained on 29
+# languages including Bengali, and BLOOM's training data includes Bengali.  # EXTENSION
+LANGUAGES = {
+    "en": {"retriever_model": "facebook/contriever", "ppl_model": "gpt2", "max_passage_tokens": 256},
+    "bn": {"retriever_model": "facebook/mcontriever-msmarco", "ppl_model": "bigscience/bloom-560m",
+           "max_passage_tokens": 512},
+}
+
+
+def apply_language(cfg: Config) -> Config:
+    """Set the corpus language's retriever, perplexity model and passage length (RAG_LANG)."""
+    language = os.environ.get("RAG_LANG", "en")
+    if language not in LANGUAGES:
+        raise ValueError(f"RAG_LANG must be one of {sorted(LANGUAGES)}, not {language!r}")
+    cfg.language = language
+    for field, value in LANGUAGES[language].items():
+        setattr(cfg, field, value)
+    return cfg

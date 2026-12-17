@@ -1,5 +1,7 @@
 # Thesis progress report
 
+Historical: this is the earlier progress report built from the 20-case pilot run, before `full100_v1`. Its numbers are not the `full100_v1` results; those are in [`../metrics/full100_v1/`](../metrics/full100_v1/).
+
 - [Final 24-page report](progress_report.pdf)
 - [LaTeX source](progress_report.tex)
 - [Title submission form](title_submission_filled.docx) and [PDF](title_submission.pdf)

@@ -1,0 +1,13 @@
+# Lab PC packages (torch comes separately from the CUDA index; see setup_lab.ps1).
+# Same versions as requirements.txt where one is pinned there.
+numpy==2.4.4
+transformers==5.19.0
+requests==2.32.5
+pytest==9.1.1
+pandas==3.0.3
+pyarrow
+scikit-learn==1.9.0
+matplotlib==3.10.9
+PyYAML==6.0.3
+sentencepiece
+huggingface_hub

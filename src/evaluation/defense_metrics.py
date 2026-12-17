@@ -168,7 +168,11 @@ def summarize(output: Path, cases, attacks, seeds):
                          # "full" (RAGuard as written) vs none; key kept for older readers.
                          "mcnemar_first_seed_question_level": first_seed_mcnemar("full"),
                          "mcnemar_full_rac_minus_none": (first_seed_mcnemar("full_rac")
-                                                         if "full_rac" in variants else None)}
+                                                         if "full_rac" in variants else None),
+                         "paired_full_rac_sr_minus_none": (paired_bootstrap(rows, "full_rac_sr", "none")
+                                                           if "full_rac_sr" in variants else None),
+                         "mcnemar_full_rac_sr_minus_none": (first_seed_mcnemar("full_rac_sr")
+                                                            if "full_rac_sr" in variants else None)}
     # Clean-ineligible questions get no attack records, so they are not expected.
     expected = (len(cases) - len(ineligible)) * sum(1 if a in {"factual_word", "factual_sentence"}
                                 else len(seeds) for a in attacks if a != "garag_ga")

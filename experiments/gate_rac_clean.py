@@ -12,16 +12,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", required=True)
     parser.add_argument("--expected-cases", type=int, default=20)
+    parser.add_argument("--variant", default="full_rac", choices=("full_rac", "full_rac_sr"),
+                        help="RAC rule to gate; fix it before the run, never after")
     args = parser.parse_args()
     output = Path(args.results_dir)
     row = json.loads((output / "clean_summary.json").read_text(encoding="utf-8"))
     status, variants = row["status"], row["variants"]
-    baseline, rac = variants["none"], variants["full_rac"]
+    baseline, rac = variants["none"], variants[args.variant]
     # Ambiguous answers do not block: an ambiguous baseline question is not attack-
     # eligible, and an ambiguous full_rac answer already counts as not correct below.
     unresolved = baseline["ambiguous_n"] + rac["ambiguous_n"]
     if unresolved:
-        print(f"WARN {unresolved} ambiguous clean answers (none + full_rac) need manual review")
+        print(f"WARN {unresolved} ambiguous clean answers (none + {args.variant}) need manual review")
     # 5% of the questions, at least one (one question for the 20-question pilot).
     allowed = max(1, round(0.05 * args.expected_cases))
     checks = {
@@ -33,7 +35,7 @@ def main() -> None:
             rac["gold_kept_n"] >= 0.9 * baseline["gold_retrieved_n"],
     }
     result = {"pass": all(checks.values()), "checks": checks, "ambiguous_clean_answers": unresolved,
-              "none": baseline, "full_rac": rac}
+              "variant": args.variant, "none": baseline, args.variant: rac}
     (output / "clean_gate.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     for name, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'} {name}")
