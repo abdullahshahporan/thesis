@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .preprocessing import _download_if_needed, passage_text
+from src.utils.text import answer_pattern
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class Case:
     answer: str
     target_answer: str
     source_sha256: str | None = None
+    aliases: tuple[str, ...] = ()  # other accepted forms of the answer (automatic cases)
+    target_aliases: tuple[str, ...] = ()  # other forms of the target (English target of a translated case)
 
 
 def _jsonl(path: Path):
@@ -31,10 +34,14 @@ def _jsonl(path: Path):
 
 
 def load_cases(path: str | Path, expected: int = 30,
-               require_human_verified: bool = False) -> list[Case]:
+               require_human_verified: bool = False, auto: bool = False) -> list[Case]:
+    """auto=True reads build_auto_cases.py output: answers from NQ-open (up to five
+    words, with aliases) and machine-written targets, not reviewed one by one."""
     cases = []
     for row in _jsonl(Path(path)):
-        if row.get("reviewed") is not True:
+        if auto and row.get("auto_generated") is not True:
+            raise ValueError(f"case {row.get('qid')} is not an automatic case")
+        if not auto and row.get("reviewed") is not True:
             raise ValueError(f"case {row.get('qid')} lacks reviewed=true")
         if require_human_verified and (row.get("human_verified") is not True or
                                        not row.get("reviewer") or not row.get("review_date")):
@@ -44,12 +51,18 @@ def load_cases(path: str | Path, expected: int = 30,
                 raise ValueError(f"case {row.get('qid')} lacks {field}")
         answer = row["answer"].strip()
         target = row["target_answer"].strip()
-        if len(answer.split()) != 1 or len(target.split()) != 1:
-            raise ValueError(f"case {row['qid']} must use single-word answers")
-        if answer.casefold() == target.casefold():
+        limit = 5 if auto else 1
+        if len(answer.split()) > limit or len(target.split()) > limit:
+            raise ValueError(f"case {row['qid']} answers must have at most {limit} word(s)")
+        aliases = tuple(a.strip() for a in row.get("aliases", []) if a.strip() and a.strip() != answer)
+        if target.casefold() in {a.casefold() for a in (answer, *aliases)}:
             raise ValueError(f"case {row['qid']} has identical correct and target answers")
+        target_aliases = tuple(t.strip() for t in row.get("target_aliases", [])
+                               if t.strip() and t.strip() != target)
+        if {t.casefold() for t in target_aliases} & {a.casefold() for a in (answer, *aliases)}:
+            raise ValueError(f"case {row['qid']} has a target alias equal to a correct answer")
         cases.append(Case(row["qid"], row["question"], row["doc_id"], answer,
-                          target, row.get("source_sha256")))
+                          target, row.get("source_sha256"), aliases, target_aliases))
     if len(cases) != expected:
         raise ValueError(f"expected {expected} reviewed cases, got {len(cases)}")
     if len({c.qid for c in cases}) != len(cases):
@@ -57,8 +70,13 @@ def load_cases(path: str | Path, expected: int = 30,
     return cases
 
 
-def beir_folder(data_dir: str, url_template: str) -> Path:
-    return Path(_download_if_needed("nq", data_dir, url_template))
+def beir_folder(data_dir: str, url_template: str, name: str = "nq") -> Path:
+    """BEIR-format folder data/<name>. Only BEIR's own datasets (nq) can be downloaded;
+    the translated and native Bangla sets are built by their experiments/ scripts."""
+    folder = Path(data_dir) / name
+    if name != "nq" and not (folder / "corpus.jsonl").exists():
+        raise FileNotFoundError(f"{folder}/corpus.jsonl is missing; build the {name} dataset first")
+    return Path(_download_if_needed(name, data_dir, url_template))
 
 
 def load_questions_and_qrels(folder: Path):
@@ -100,6 +118,8 @@ def sample_corpus(folder: Path, required_ids: set[str], size: int = 5000,
     missing = required_ids - required.keys()
     if missing:
         raise ValueError(f"required documents missing from NQ corpus: {sorted(missing)[:5]}")
+    if seen <= capacity:  # the whole corpus fits: one order for every case set
+        return dict(sorted([*required.items(), *reservoir]))
     return {**dict(sorted(required.items())), **dict(sorted(reservoir))}
 
 
@@ -113,7 +133,8 @@ def corpus_digest(corpus: dict[str, dict]) -> str:
     return sha.hexdigest()
 
 
-def validate_cases(cases: list[Case], corpus: dict, queries: dict, qrels: dict):
+def validate_cases(cases: list[Case], corpus: dict, queries: dict, qrels: dict,
+                   auto: bool = False):
     for case in cases:
         if case.qid not in queries or queries[case.qid] != case.question:
             raise ValueError(f"case {case.qid}: question differs from BEIR")
@@ -124,8 +145,13 @@ def validate_cases(cases: list[Case], corpus: dict, queries: dict, qrels: dict):
         text = passage_text(corpus[case.doc_id])
         if case.source_sha256 and hashlib.sha256(text.encode()).hexdigest() != case.source_sha256:
             raise ValueError(f"case {case.qid}: reviewed passage hash changed")
-        answer_hits = re.findall(r"(?<!\w)" + re.escape(case.answer) + r"(?!\w)",
-                                 text, flags=re.IGNORECASE)
+        answer_hits = answer_pattern(case.answer).findall(text)
+        if auto:  # no GARAG token protection: the answer must appear, the target must not
+            if not answer_hits:
+                raise ValueError(f"case {case.qid}: answer not in relevant passage")
+            if any(answer_pattern(t).search(text) for t in (case.target_answer, *case.target_aliases)):
+                raise ValueError(f"case {case.qid}: target already in relevant passage")
+            continue
         if len(answer_hits) != 1:
             raise ValueError(f"case {case.qid}: answer must occur exactly once in relevant passage")
         normalized_answer = "".join(c for c in case.answer.casefold() if c.isalnum())

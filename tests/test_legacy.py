@@ -96,7 +96,7 @@ class IndexTests(unittest.TestCase):
         ids = list(corpus)
         vectors = np.array([[2, 0], [0, 1]], dtype=np.float32)
         class FakeRetriever:
-            def encode(self, texts):
+            def encode(self, texts, bulk=False):
                 return np.array([[1, 0] if "Venus" in text else [0, 1]
                                  for text in texts], dtype=np.float32)
         clean = make_index(ids, vectors, [], FakeRetriever())

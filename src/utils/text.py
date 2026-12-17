@@ -15,9 +15,29 @@ from difflib import SequenceMatcher
 _SENT_SPLIT = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"\'(])')
 
 
+_BN_DIGITS = "০১২৩৪৫৬৭৮৯"
+_BENGALI = re.compile(r"[ঀ-৿]")
+
+
 def answer_pattern(answer: str):
-    """Whole-word, case-insensitive match: target "48" does not match "1948"."""
-    return re.compile(r"(?<!\w)" + re.escape(answer) + r"(?!\w)", re.IGNORECASE)
+    """Whole-word, case-insensitive match: target "48" does not match "1948".
+
+    ASCII and Bengali digits match each other ("1905" finds "১৯০৫"). A Bengali answer
+    may carry a case suffix ("ঢাকা" finds "ঢাকায়", "ঢাকার"), so it is anchored at the
+    word start only; Bengali vowel signs count as word characters there.
+    """
+    body = "".join(f"[{c}{_BN_DIGITS[int(c)]}]" if c.isascii() and c.isdigit()
+                   else f"[{c}{int(_BN_DIGITS.index(c))}]" if c in _BN_DIGITS
+                   else re.escape(c) for c in answer)
+    if not _BENGALI.search(answer):
+        return re.compile(r"(?<!\w)" + body + r"(?!\w)", re.IGNORECASE)
+    end = r"(?![\d০-৯])" if answer[-1:].isdigit() else ""  # "৪৮" must not match "৪৮০"
+    return re.compile(r"(?<![\wঀ-৿])" + body + end, re.IGNORECASE)
+
+
+# English, Bangla and Banglish ways of saying "I don't know".
+ABSTAIN_PHRASES = ("i don't know", "i do not know", "cannot determine", "not enough information",
+                   "insufficient information", "জানি না", "জানিনা", "jani na", "janina")
 
 
 def split_sentences(text: str) -> list[str]:

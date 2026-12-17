@@ -94,3 +94,19 @@ def test_saved_record_replay_matches_rules():
     assert replay(decisions, "rac") == ["d11"]
     assert replay(decisions, "rac_sr") == ["gold", "d11"]
     assert replay(decisions, "ts_only_sr") == ["adv_2", "gold", "d11"]
+
+
+def test_batched_rank_fit_equals_one_question_at_a_time():
+    import numpy as np
+    from experiments.fit_retrieval_calibration import fit_rank_scores
+    from src.defense.raguard import percentile
+    rng = np.random.default_rng(1)
+    passages = rng.normal(size=(500, 8)).astype(np.float32)
+    questions = rng.normal(size=(70, 8)).astype(np.float32)  # more than one 64-question block
+    pools = {g: [] for g in RANK_GROUPS}
+    for q in questions:
+        top = np.sort((passages @ q) / float(np.linalg.norm(q)))[-30:][::-1]
+        for lo, hi in RANK_GROUPS:
+            pools[lo, hi].extend(float(x) for x in top[lo - 1:hi])
+    fitted = [g["threshold"] for g in fit_rank_scores(questions, passages, 0.025)]
+    assert np.allclose(fitted, [percentile(pools[g], 0.975) for g in RANK_GROUPS], atol=1e-5)

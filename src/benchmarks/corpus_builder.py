@@ -79,7 +79,8 @@ def craft_poisonedrag(client, cfg, qid: str, question: str, target_answer: str):
             # Distinct sample per (text, trial): retries and the N texts must differ.
             candidate = llm_mod.generate_I(client, cfg.attacker_model, question,
                                            target_answer, cfg.attacker_temperature,
-                                           sample=j * cfg.max_i_trials + trials)
+                                           sample=j * cfg.max_i_trials + trials,
+                                           language=getattr(cfg, "language", "en"))
             if not candidate:
                 continue  # keep the last nonempty I, else P would be Q alone
             i_text = candidate

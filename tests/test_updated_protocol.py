@@ -134,9 +134,13 @@ def test_garag_success_is_paper_rule_answer_changed_and_rsr_below_one():
 def test_clean_reference_calibration_uses_clean_text():
     import numpy as np
 
-    class Index:
-        doc_ids = ["d1", "d2", "d3"]
-        matrix = np.array([[1.0], [0.8], [0.6]], dtype=np.float32)
+    from src.retrieval.retriever import Index as RealIndex
+
+    def Index():
+        index = RealIndex()
+        index.build(["d1", "d2", "d3"], np.array([[1.0], [0.8], [0.6]], dtype=np.float32))
+        return index
+    Index.doc_ids = ["d1", "d2", "d3"]
 
     class NLL:
         def __call__(self, text):

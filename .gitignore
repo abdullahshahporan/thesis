@@ -19,3 +19,13 @@ papers/*.md
 data/nq/
 data/cache/
 WORKLOG.md
+
+# Lab PC (lab/): machine paths, run state and logs; built datasets and model caches
+lab/lab_config.ps1
+lab/state/
+lab/logs/
+data/nq_bn/
+data/bn_native/
+data/banglish/
+data/hf_home/
+data/nq_open_validation.parquet

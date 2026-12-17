@@ -37,19 +37,29 @@ class Contriever:
         self.tokenizer = AutoTokenizer.from_pretrained(cfg.retriever_model)
         self.model = AutoModel.from_pretrained(cfg.retriever_model).to(self.device).eval()
 
+        # RAG_EMBED_DTYPE=float16 runs the encoder under CUDA autocast (Kaggle T4 tensor cores).
+        self.fp16 = self.device == "cuda" and os.environ.get("RAG_EMBED_DTYPE") == "float16"
+        self._parallel = None
+
     @torch.no_grad()
-    def encode(self, texts: list[str]) -> np.ndarray:
-        if not texts:
-            return np.zeros((0, self.model.config.hidden_size), dtype=np.float32)
-        out = []
-        bs = self.cfg.embed_batch_size
+    def encode(self, texts: list[str], bulk: bool = False) -> np.ndarray:
+        embs = np.zeros((len(texts), self.model.config.hidden_size), dtype=np.float32)
+        model, bs = self.model, self.cfg.embed_batch_size
+        if bulk and self.device == "cuda":  # corpus encoding: bigger batches, every GPU
+            bs *= 8
+            if torch.cuda.device_count() > 1:
+                self._parallel = self._parallel or torch.nn.DataParallel(self.model)
+                model = self._parallel
+        # Texts of similar length share a batch, so little compute goes to padding.
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
         for i in range(0, len(texts), bs):
-            enc = self.tokenizer(texts[i:i + bs], padding=True, truncation=True,
+            idx = order[i:i + bs]
+            enc = self.tokenizer([texts[j] for j in idx], padding=True, truncation=True,
                                  max_length=self.cfg.max_passage_tokens,
                                  return_tensors="pt").to(self.device)
-            h = self.model(**enc).last_hidden_state
-            out.append(_mean_pool(h, enc["attention_mask"]).cpu().numpy().astype(np.float32))
-        embs = np.vstack(out)
+            with torch.autocast("cuda", dtype=torch.float16, enabled=self.fp16):
+                h = model(**enc).last_hidden_state
+            embs[idx] = _mean_pool(h.float(), enc["attention_mask"]).cpu().numpy()
         if self.cfg.similarity == "cosine":
             embs /= (np.linalg.norm(embs, axis=1, keepdims=True) + 1e-12)
         return embs
@@ -59,29 +69,40 @@ class Index:
     """
     Brute-force exact vector index over numpy.
 
-    For tens of thousands of vectors a plain matmul is instant and has no moving
-    parts. Past a few hundred thousand, swap in faiss.IndexFlatIP -- identical math.
+    The base matrix can be shared between indexes (`copy=False`): added documents go
+    into a small separate matrix, so injecting poison never copies a corpus of
+    millions of vectors. replace() writes into the base, so it needs its own copy.
     """
 
     def __init__(self):
         self.doc_ids: list[str] = []
-        self._pos: dict[str, int] = {}
+        self._pos: dict[str, int] = {}        # base documents; may be shared, never mutated
+        self._extra_pos: dict[str, int] = {}  # documents added to this index only
         self.matrix: np.ndarray | None = None
+        self.extra: np.ndarray | None = None
 
-    def build(self, doc_ids: list[str], embeddings: np.ndarray):
-        self.doc_ids = list(doc_ids)
-        self._pos = {d: i for i, d in enumerate(self.doc_ids)}
-        self.matrix = embeddings.copy()
+    def build(self, doc_ids: list[str], embeddings: np.ndarray, copy: bool = True,
+              positions: dict[str, int] | None = None):
+        """copy=False shares the vectors and id list; `positions` shares the id lookup."""
+        self.doc_ids = list(doc_ids) if copy else doc_ids
+        self._pos = positions if positions is not None else {d: i for i, d in enumerate(doc_ids)}
+        self._extra_pos = {}
+        self.matrix = embeddings.copy() if copy else embeddings
+        self.extra = None
 
     def add(self, doc_ids: list[str], embeddings: np.ndarray):
         """Append brand-new documents. This is how PoisonedRAG injects."""
         if not doc_ids:
             return
         start = len(self.doc_ids)
-        self.doc_ids.extend(doc_ids)
+        self.doc_ids = self.doc_ids + list(doc_ids)  # a new list: the base list may be shared
+        if self.matrix is None:
+            self._pos = {d: i for i, d in enumerate(self.doc_ids)}
+            self.matrix = embeddings
+            return
         for offset, d in enumerate(doc_ids):
-            self._pos[d] = start + offset
-        self.matrix = embeddings if self.matrix is None else np.vstack([self.matrix, embeddings])
+            self._extra_pos[d] = start + offset
+        self.extra = embeddings if self.extra is None else np.vstack([self.extra, embeddings])
 
     def replace(self, doc_id: str, embedding: np.ndarray):
         """
@@ -89,19 +110,51 @@ class Index:
         position in the corpus. This is how a micro-edit poisons: the corpus size
         never changes and no new document ever appears.
         """
-        if doc_id not in self._pos:
+        if doc_id not in self._pos and doc_id not in self._extra_pos:
             raise KeyError(f"cannot replace unknown doc_id {doc_id!r}")
-        self.matrix[self._pos[doc_id]] = embedding
+        pos = self.position(doc_id)
+        _BASE_SCORES.clear()  # cached scores of this matrix are stale now
+        if pos < len(self.matrix):
+            self.matrix[pos] = embedding
+        else:
+            self.extra[pos - len(self.matrix)] = embedding
+
+    def position(self, doc_id: str) -> int:
+        pos = self._extra_pos.get(doc_id)
+        return self._pos[doc_id] if pos is None else pos
+
+    def scores(self, query_vecs: np.ndarray) -> np.ndarray:
+        """Scores of every document, in doc_ids order (one row per query).
+
+        Indexes that share a base matrix share its scores: with millions of passages the
+        clean, attacked and reference indexes of one question cost one product, not four.
+        """
+        key = (id(self.matrix), query_vecs.tobytes())
+        cached = _BASE_SCORES.get(key)
+        if cached is None or cached[0] is not self.matrix:
+            cached = (self.matrix, query_vecs @ self.matrix.T)
+            _BASE_SCORES.clear()
+            _BASE_SCORES[key] = cached
+        scores = cached[1]
+        return scores if self.extra is None else np.hstack([scores, query_vecs @ self.extra.T])
 
     def search(self, query_vecs: np.ndarray, k: int) -> list[list[str]]:
-        scores = query_vecs @ self.matrix.T
-        k = min(k, scores.shape[1])
-        top = np.argpartition(-scores, kth=k - 1, axis=1)[:, :k]
-        results = []
-        for i in range(scores.shape[0]):
-            idx = top[i][np.argsort(-scores[i, top[i]])]
-            results.append([self.doc_ids[j] for j in idx])
-        return results
+        scores = self.scores(query_vecs)
+        return [[self.doc_ids[j] for j in top_order(row, k)] for row in scores]
+
+
+_BASE_SCORES: dict = {}  # one entry: (matrix, scores) of the latest query
+
+
+def top_order(scores: np.ndarray, n: int) -> np.ndarray:
+    """Indices of the n best scores, best first; equal scores keep corpus order."""
+    n = min(n, len(scores))
+    if n < len(scores):  # every score tied with the n-th best stays, so ties are broken by index
+        nth = -np.partition(-scores, n - 1)[n - 1]
+        top = np.flatnonzero(scores >= nth)
+    else:
+        top = np.arange(len(scores))
+    return top[np.lexsort((top, -scores[top]))][:n]
 
 
 def _cache_key(cfg, n_docs: int) -> str:
