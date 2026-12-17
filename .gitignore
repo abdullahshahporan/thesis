@@ -18,7 +18,6 @@ papers/*.md
 *.zip
 data/nq/
 data/cache/
-WORKLOG.md
 
 # Lab PC (lab/): machine paths, run state and logs; built datasets and model caches
 lab/lab_config.ps1

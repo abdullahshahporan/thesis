@@ -8,6 +8,9 @@ Bangla and Banglish. The user connects from home with AnyDesk and talks to you t
 
 Read first: `INSTRUCTION.md` (Bangla; setup, scripts, monitoring, troubleshooting).
 Then `README.md` and `IMPLEMENTATION_GUIDE.md` for how the benchmark works.
+`WORKLOG.md` is the full history of the work done on the user's home PC (newest at the end).
+Read its last sections. Write your own notes in `LAB_LOG.md`, not in WORKLOG.md, so that
+`git pull` never conflicts.
 
 ## The user and how to answer
 
